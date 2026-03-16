@@ -111,42 +111,6 @@ interface ApiRequest<TResource> {
 }
 ```
 
-## Utilities
-
-### `buildEndpoint(spec, options)`
-
-Interpolates path params and appends a query string.
-
-```ts
-import { buildEndpoint } from "@routepact/core";
-
-buildEndpoint(PostPacts.getById, { params: { id: "42" } });
-// → "/posts/42"
-
-buildEndpoint(PostPacts.list, { queries: { page: "2", limit: "10" } });
-// → "/posts?page=2&limit=10"
-```
-
-### `exhaustiveGuard(value)`
-
-A compile-time exhaustiveness check for `switch` statements. Throws at runtime if an unhandled branch is reached.
-
-```ts
-import { exhaustiveGuard, type HttpMethod } from "@routepact/core";
-
-function handle(method: HttpMethod) {
-  switch (method) {
-    case "get":
-      return "GET";
-    case "post":
-      return "POST";
-    // ... etc
-    default:
-      exhaustiveGuard(method); // TypeScript errors if a case is missing
-  }
-}
-```
-
 ## Type reference
 
 | Type                          | Description                                                       |
