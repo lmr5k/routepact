@@ -4,7 +4,7 @@
     "rootDir": "./src",
     "outDir": "./dist",
     "paths": {
-      "@routeweave/core": ["../core/src/index.ts"]
+      "@routepact/core": ["../core/src/index.ts"]
     }
   },
   "include": ["src"],

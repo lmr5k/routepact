@@ -1,4 +1,4 @@
-import { exhaustiveGuard, type HttpMethod } from "@routeweave/core";
+import { exhaustiveGuard, type HttpMethod } from "@routepact/core";
 import express, { type RequestHandler, type Router } from "express";
 import type { RouteGroup, UnspecifiedRouteEndpoint } from "./endpoint.js";
 import {
@@ -48,17 +48,17 @@ function buildMiddlewareChain(
     }
   }
 
-  if (endpoint.spec.validation?.request) {
+  if (endpoint.pact.validation?.request) {
     middlewares.push(
-      createRequestValidationMiddleware(endpoint.spec.validation.request),
+      createRequestValidationMiddleware(endpoint.pact.validation.request),
     );
   }
 
-  if (endpoint.spec.validation?.response || endpoint.spec.validation?.meta) {
+  if (endpoint.pact.validation?.response || endpoint.pact.validation?.meta) {
     middlewares.push(
       createResponseValidationMiddleware(
-        endpoint.spec.validation.response,
-        endpoint.spec.validation.meta,
+        endpoint.pact.validation.response,
+        endpoint.pact.validation.meta,
       ),
     );
   }
@@ -100,8 +100,8 @@ function processEndpoint(
   registeredRoutes: Set<string>,
   groupMiddlewares: RequestHandler[] = [],
 ): void {
-  const path = endpoint.spec.path;
-  const method = endpoint.spec.method.toLowerCase() as HttpMethod;
+  const path = endpoint.pact.path;
+  const method = endpoint.pact.method.toLowerCase() as HttpMethod;
   const routeKey = `${path}:${method}`;
 
   if (registeredRoutes.has(routeKey)) {

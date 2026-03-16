@@ -1,4 +1,4 @@
-import type { ApiRequest, ApiResponse, RouteSpec } from "@routeweave/core";
+import type { ApiRequest, ApiResponse, RoutePact } from "@routepact/core";
 import type { NextFunction, Request, RequestHandler, Response } from "express";
 import type z from "zod/v4";
 
@@ -35,30 +35,30 @@ export type MergeMiddlewares<T extends readonly EndpointMiddleware<object>[]> =
       {};
 
 export type EndpointMiddlewareHandler<TAdds extends object> = (
-  req: BaseRequest<RouteSpec>,
-  res: BackendApiResponse<RouteSpec>,
+  req: BaseRequest<RoutePact>,
+  res: BackendApiResponse<RoutePact>,
   next: NextFunction,
 ) => Promise<TAdds | undefined> | TAdds | undefined;
 
 export type RouteEndpoint<
-  TSpec extends RouteSpec,
+  TPact extends RoutePact,
   TMiddlewares extends readonly EndpointMiddleware<object>[] = [],
 > = {
-  spec: TSpec;
+  pact: TPact;
   middlewares?: TMiddlewares;
   handler: (
     req: BaseRequest<
-      TSpec["validation"] extends { request: z.ZodType<unknown> }
-        ? z.infer<TSpec["validation"]["request"]>
+      TPact["validation"] extends { request: z.ZodType<unknown> }
+        ? z.infer<TPact["validation"]["request"]>
         : null
     > &
       MergeMiddlewares<TMiddlewares>,
     res: BackendApiResponse<
-      TSpec["validation"] extends { response: z.ZodType<unknown> }
-        ? z.infer<TSpec["validation"]["response"]>
+      TPact["validation"] extends { response: z.ZodType<unknown> }
+        ? z.infer<TPact["validation"]["response"]>
         : null,
-      TSpec["validation"] extends { meta: z.ZodType<unknown> }
-        ? z.infer<TSpec["validation"]["meta"]>
+      TPact["validation"] extends { meta: z.ZodType<unknown> }
+        ? z.infer<TPact["validation"]["meta"]>
         : null
     >,
     next: () => void,
@@ -66,22 +66,22 @@ export type RouteEndpoint<
 };
 
 export type UnspecifiedRouteEndpoint = RouteEndpoint<
-  RouteSpec,
+  RoutePact,
   readonly EndpointMiddleware<object>[]
 >;
 
 export interface RouteGroup {
   description?: string;
   middlewares?: RequestHandler[];
-  endpoints?: RouteEndpoint<RouteSpec, readonly EndpointMiddleware<object>[]>[];
+  endpoints?: RouteEndpoint<RoutePact, readonly EndpointMiddleware<object>[]>[];
 }
 
 export function createEndpoint<
-  TSpec extends RouteSpec,
+  TPact extends RoutePact,
   TMiddlewares extends readonly EndpointMiddleware<object>[] = [],
 >(
-  config: RouteEndpoint<TSpec, TMiddlewares>,
-): RouteEndpoint<TSpec, TMiddlewares> {
+  config: RouteEndpoint<TPact, TMiddlewares>,
+): RouteEndpoint<TPact, TMiddlewares> {
   return config;
 }
 

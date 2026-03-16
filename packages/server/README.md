@@ -1,11 +1,11 @@
-# @routeweave/server
+# @routepact/server
 
-Express adapter for `@routeweave/core` specs. Provides type-safe endpoint builders, request/response validation middleware, and a versioned router factory.
+Express adapter for `@routepact/core` pacts. Provides type-safe endpoint builders, request/response validation middleware, and a versioned router factory.
 
 ## Installation
 
 ```bash
-npm install @routeweave/server @routeweave/core express zod
+npm install @routepact/server @routepact/core express zod
 npm install -D @types/express
 ```
 
@@ -16,11 +16,11 @@ npm install -D @types/express
 Wraps a handler with a spec, giving the `req` and `res` objects types inferred directly from the spec's Zod schemas.
 
 ```ts
-import { createEndpoint } from "@routeweave/server";
-import { PostSpecs } from "../shared/specs/post.spec";
+import { createEndpoint } from "@routepact/server";
+import { PostPacts } from "../shared/pacts/post.spec";
 
 const createPost = createEndpoint({
-  spec: PostSpecs.create,
+  pact: PostPacts.create,
   handler: async (req, res) => {
     // req.body.resource is typed as { title: string; body: string }
     const { title, body } = req.body.resource;
@@ -38,8 +38,14 @@ const createPost = createEndpoint({
 Takes a versioned config of route groups and returns an Express router mounted at `/<prefix>/v<version>`.
 
 ```ts
-import { createRouter } from "@routeweave/server";
-import { createPost, getPostById, listPosts, updatePost, deletePost } from "./post.endpoints";
+import { createRouter } from "@routepact/server";
+import {
+  createPost,
+  getPostById,
+  listPosts,
+  updatePost,
+  deletePost,
+} from "./post.endpoints";
 
 export const postRouter = createRouter({
   version: 1,
@@ -60,7 +66,7 @@ app.use(postRouter);
 
 ```ts
 createRouter(config, {
-  prefix: "api",    // default — results in /api/v1/...
+  prefix: "api", // default — results in /api/v1/...
   logger: myLogger, // default: console — must have an `error` method
 });
 ```
@@ -74,7 +80,7 @@ The router detects and throws on duplicate route registrations (`[method] path` 
 Apply Express middleware to every endpoint in a route group. Common use case: protecting a group of routes with an auth check.
 
 ```ts
-import { createRouter } from "@routeweave/server";
+import { createRouter } from "@routepact/server";
 import { requireAuth } from "./middlewares/auth";
 import { listPosts, createPost } from "./post.endpoints";
 
@@ -99,8 +105,8 @@ const router = createRouter({
 Type-safe middleware that augments the `req` object. The properties it returns are merged into the request type seen by the handler.
 
 ```ts
-import { createEndpointMiddleware, createEndpoint } from "@routeweave/server";
-import { PostSpecs } from "../shared/specs/post.spec";
+import { createEndpointMiddleware, createEndpoint } from "@routepact/server";
+import { PostPacts } from "../shared/pacts/post.spec";
 import { getSessionFromRequest } from "./auth";
 
 // Declare what this middleware adds to req
@@ -111,7 +117,7 @@ const withUser = createEndpointMiddleware(async (req) => {
 });
 
 const createPost = createEndpoint({
-  spec: PostSpecs.create,
+  pact: PostPacts.create,
   middlewares: [withUser] as const, // `as const` needed to preserve tuple type
   handler: async (req, res) => {
     // req.user is now typed as User — no casting needed
@@ -128,7 +134,7 @@ Multiple middlewares are supported and their added types are merged:
 
 ```ts
 const getPost = createEndpoint({
-  spec: PostSpecs.getById,
+  pact: PostPacts.getById,
   middlewares: [withUser, withRateLimit] as const,
   handler: async (req, res) => {
     // req has both .user (from withUser) and .rateLimit (from withRateLimit)
@@ -144,36 +150,44 @@ Request and response validation is applied automatically when a spec has the cor
 import {
   createRequestValidationMiddleware,
   createResponseValidationMiddleware,
-} from "@routeweave/server";
+} from "@routepact/server";
 import { z } from "zod";
 
 // Validates req.body.resource against the schema
 app.use(createRequestValidationMiddleware(z.object({ name: z.string() })));
 
 // Validates res.json({ resource }) and res.json({ meta }) before sending
-app.use(createResponseValidationMiddleware(
-  z.object({ id: z.string(), name: z.string() }), // resource schema
-  z.object({ total: z.number() }),                 // meta schema (optional)
-));
+app.use(
+  createResponseValidationMiddleware(
+    z.object({ id: z.string(), name: z.string() }), // resource schema
+    z.object({ total: z.number() }), // meta schema (optional)
+  ),
+);
 ```
 
 ### Validation errors
 
 When validation fails, the middleware calls `next(error)` with one of these:
 
-| Error class | Status | When |
-|---|---|---|
-| `RequestValidationError` | 400 | `req.body.resource` fails the request schema |
-| `ResponseValidationError` | 500 | `res.json({ resource })` fails the response schema |
+| Error class               | Status | When                                               |
+| ------------------------- | ------ | -------------------------------------------------- |
+| `RequestValidationError`  | 400    | `req.body.resource` fails the request schema       |
+| `ResponseValidationError` | 500    | `res.json({ resource })` fails the response schema |
 
 Both expose a `cause` property with the raw `ZodError`. Register an error handler in your Express app to format them:
 
 ```ts
-import { ValidationError, RequestValidationError, ResponseValidationError } from "@routeweave/server";
+import {
+  ValidationError,
+  RequestValidationError,
+  ResponseValidationError,
+} from "@routepact/server";
 
 app.use((err, req, res, next) => {
   if (err instanceof RequestValidationError) {
-    return res.status(400).json({ message: "Invalid request", errors: err.cause.errors });
+    return res
+      .status(400)
+      .json({ message: "Invalid request", errors: err.cause.errors });
   }
   if (err instanceof ResponseValidationError) {
     console.error("Response validation failed:", err.cause.errors);
@@ -189,20 +203,20 @@ app.use((err, req, res, next) => {
 
 ## Type reference
 
-| Export | Description |
-|---|---|
-| `createEndpoint(config)` | Creates a typed endpoint from a spec + handler |
-| `createEndpointMiddleware(handler)` | Creates a type-augmenting middleware |
-| `createRouter(config, options?)` | Builds a versioned Express router |
-| `createRequestValidationMiddleware(schema)` | Validates `req.body.resource` |
-| `createResponseValidationMiddleware(resource?, meta?)` | Validates `res.json(...)` output |
-| `ValidationError` | Base class for all validation errors — has `status` and `cause: ZodError` |
-| `RequestValidationError` | Extends `ValidationError` — thrown on bad request body (status 400) |
-| `ResponseValidationError` | Extends `ValidationError` — thrown on bad response body (status 500) |
-| `BaseRequest<T>` | Express `Request` with typed `body.resource` |
-| `BackendApiResponse<TRes, TMeta>` | Express `Response` with typed `json()` |
-| `BaseContext<TReq, TRes, TMeta>` | Convenience type bundling `req`, `res`, `next` |
-| `EndpointMiddleware<TAdds>` | A middleware that augments `req` with `TAdds` |
-| `RouteEndpoint<TSpec, TMiddlewares>` | Full endpoint type including handler and middlewares |
-| `RouteGroup` | A group of endpoints with optional shared middleware |
-| `RouterConfig` | Config passed to `createRouter` |
+| Export                                                 | Description                                                               |
+| ------------------------------------------------------ | ------------------------------------------------------------------------- |
+| `createEndpoint(config)`                               | Creates a typed endpoint from a spec + handler                            |
+| `createEndpointMiddleware(handler)`                    | Creates a type-augmenting middleware                                      |
+| `createRouter(config, options?)`                       | Builds a versioned Express router                                         |
+| `createRequestValidationMiddleware(schema)`            | Validates `req.body.resource`                                             |
+| `createResponseValidationMiddleware(resource?, meta?)` | Validates `res.json(...)` output                                          |
+| `ValidationError`                                      | Base class for all validation errors — has `status` and `cause: ZodError` |
+| `RequestValidationError`                               | Extends `ValidationError` — thrown on bad request body (status 400)       |
+| `ResponseValidationError`                              | Extends `ValidationError` — thrown on bad response body (status 500)      |
+| `BaseRequest<T>`                                       | Express `Request` with typed `body.resource`                              |
+| `BackendApiResponse<TRes, TMeta>`                      | Express `Response` with typed `json()`                                    |
+| `BaseContext<TReq, TRes, TMeta>`                       | Convenience type bundling `req`, `res`, `next`                            |
+| `EndpointMiddleware<TAdds>`                            | A middleware that augments `req` with `TAdds`                             |
+| `RouteEndpoint<TPact, TMiddlewares>`                   | Full endpoint type including handler and middlewares                      |
+| `RouteGroup`                                           | A group of endpoints with optional shared middleware                      |
+| `RouterConfig`                                         | Config passed to `createRouter`                                           |

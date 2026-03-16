@@ -4,35 +4,35 @@ import {
   type RequestResult,
   type RouteOptions,
   type RouteOptionsRequired,
-  type RouteSpec,
-} from "@routeweave/core";
+  type RoutePact,
+} from "@routepact/core";
 import type { KyInstance, ResponsePromise } from "ky";
 import type z from "zod/v4";
 
 /**
  * Creates a type-safe request function bound to a ky instance and base URL.
  *
- * The returned function accepts a route spec and infers the required options
- * (params, payload, queries) and return type from the spec's Zod schemas.
+ * The returned function accepts a route pact and infers the required options
+ * (params, payload, queries) and return type from the pact's Zod schemas.
  *
  * @example
  * const request = createRequest(kyInstance, "https://api.example.com");
- * const result = await request(UserSpec.getById, { params: { id: "123" } });
+ * const result = await request(UserPacts.getById, { params: { id: "123" } });
  */
 export function createRequest(apiInstance: KyInstance, baseUrl: string) {
-  return async <TSpec extends RouteSpec>(
-    spec: TSpec,
-    ...[options]: RouteOptionsRequired<TSpec> extends true
-      ? [options: RouteOptions<TSpec>]
-      : [options?: RouteOptions<TSpec>]
-  ): Promise<RequestResult<TSpec>> => {
-    const endpoint = `${baseUrl}${buildEndpoint(spec, options)}`;
+  return async <TPact extends RoutePact>(
+    pact: TPact,
+    ...[options]: RouteOptionsRequired<TPact> extends true
+      ? [options: RouteOptions<TPact>]
+      : [options?: RouteOptions<TPact>]
+  ): Promise<RequestResult<TPact>> => {
+    const endpoint = `${baseUrl}${buildEndpoint(pact, options)}`;
 
-    const responseSchema = spec.validation.response;
-    const responseMetaSchema = spec.validation.meta;
+    const responseSchema = pact.validation.response;
+    const responseMetaSchema = pact.validation.meta;
 
     let response: ResponsePromise<unknown>;
-    switch (spec.method) {
+    switch (pact.method) {
       case "get":
         response = apiInstance.get(endpoint);
         break;
@@ -55,7 +55,7 @@ export function createRequest(apiInstance: KyInstance, baseUrl: string) {
         response = apiInstance.delete(endpoint);
         break;
       default:
-        exhaustiveGuard(spec.method);
+        exhaustiveGuard(pact.method);
     }
 
     const data = await response.json<{ resource?: unknown; meta?: unknown }>();
@@ -68,7 +68,7 @@ export function createRequest(apiInstance: KyInstance, baseUrl: string) {
         });
       }
 
-      let meta: z.infer<TSpec["validation"]["meta"]> | undefined;
+      let meta: z.infer<TPact["validation"]["meta"]> | undefined;
       if (responseMetaSchema && data.meta) {
         const metaParseResult = responseMetaSchema.safeParse(data.meta);
         if (!metaParseResult.success) {
@@ -76,15 +76,15 @@ export function createRequest(apiInstance: KyInstance, baseUrl: string) {
             cause: metaParseResult.error,
           });
         }
-        meta = metaParseResult.data as z.infer<TSpec["validation"]["meta"]>;
+        meta = metaParseResult.data as z.infer<TPact["validation"]["meta"]>;
       }
 
       return {
         resource: dataParseResult.data,
         meta,
-      } as RequestResult<TSpec>;
+      } as RequestResult<TPact>;
     }
 
-    return { resource: undefined } as RequestResult<TSpec>;
+    return { resource: undefined } as RequestResult<TPact>;
   };
 }

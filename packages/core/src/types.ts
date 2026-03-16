@@ -9,7 +9,7 @@ export type RouteValidation = {
   meta?: z.ZodType<unknown>;
 };
 
-export type RouteSpec = {
+export type RoutePact = {
   path: string;
   method: HttpMethod;
   validation: RouteValidation;
@@ -30,37 +30,37 @@ type ParamsOption<TPath extends string> = [ExtractParams<TPath>] extends [never]
   ? { params?: never }
   : { params: ExpectedParams<TPath> };
 
-type PayloadOption<TSpec extends RouteSpec> = TSpec["method"] extends
+type PayloadOption<TPact extends RoutePact> = TPact["method"] extends
   | "post"
   | "patch"
   | "put"
-  ? TSpec["validation"]["request"] extends z.ZodType<unknown>
-    ? { payload: z.infer<TSpec["validation"]["request"]> }
+  ? TPact["validation"]["request"] extends z.ZodType<unknown>
+    ? { payload: z.infer<TPact["validation"]["request"]> }
     : { payload?: never }
   : { payload?: never };
 
-export type RouteOptions<TSpec extends RouteSpec> = ParamsOption<
-  TSpec["path"]
+export type RouteOptions<TPact extends RoutePact> = ParamsOption<
+  TPact["path"]
 > &
-  PayloadOption<TSpec> & {
+  PayloadOption<TPact> & {
     queries?: Record<string, string>;
   };
 
-export type RouteOptionsRequired<TSpec extends RouteSpec> =
-  TSpec["validation"]["request"] extends z.ZodType<unknown>
+export type RouteOptionsRequired<TPact extends RoutePact> =
+  TPact["validation"]["request"] extends z.ZodType<unknown>
     ? true
-    : [ExtractParams<TSpec["path"]>] extends [never]
+    : [ExtractParams<TPact["path"]>] extends [never]
       ? false
       : true;
 
-export type RequestResult<TSpec extends RouteSpec> = ApiResponse<
-  TSpec["validation"] extends { response: z.ZodType<unknown> }
-    ? z.infer<TSpec["validation"]["response"]>
+export type RequestResult<TPact extends RoutePact> = ApiResponse<
+  TPact["validation"] extends { response: z.ZodType<unknown> }
+    ? z.infer<TPact["validation"]["response"]>
     : undefined,
-  TSpec["validation"] extends {
+  TPact["validation"] extends {
     response: z.ZodType<unknown>;
     meta: z.ZodType<unknown>;
   }
-    ? z.infer<TSpec["validation"]["meta"]>
+    ? z.infer<TPact["validation"]["meta"]>
     : undefined
 >;

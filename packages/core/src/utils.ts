@@ -1,4 +1,4 @@
-import type { ExpectedParams, RouteOptions, RouteSpec } from "./types.js";
+import type { ExpectedParams, RouteOptions, RoutePact } from "./types.js";
 
 export function exhaustiveGuard(_value: never): never {
   throw new Error(
@@ -6,13 +6,13 @@ export function exhaustiveGuard(_value: never): never {
   );
 }
 
-export function buildEndpoint<TSpec extends RouteSpec>(
-  spec: TSpec,
-  options?: RouteOptions<TSpec>,
+export function buildEndpoint<TPact extends RoutePact>(
+  pact: TPact,
+  options?: RouteOptions<TPact>,
 ): string {
-  const replacedEndpoint = spec.path.replace(/:(\w+)/g, (match, key) => {
+  const replacedEndpoint = pact.path.replace(/:(\w+)/g, (match, key) => {
     if (options?.params && key in options.params) {
-      return options.params[key as keyof ExpectedParams<TSpec["path"]>];
+      return options.params[key as keyof ExpectedParams<TPact["path"]>];
     }
     return match;
   });
