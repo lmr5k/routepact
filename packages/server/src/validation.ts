@@ -31,7 +31,7 @@ export function createResponseValidationMiddleware(
 ) {
   return async (
     _req: Request,
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    // biome-ignore lint/suspicious/noExplicitAny: response and meta not known
     res: BackendApiResponse<any, any>,
     next: NextFunction,
   ): Promise<void> => {
