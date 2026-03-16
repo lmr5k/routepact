@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "description": "Type-safe route spec definitions shared between server and client",
   "type": "module",
+  "repository": "gitlab:mr5k/routepact",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
@@ -11,7 +12,10 @@
       "types": "./dist/index.d.ts"
     }
   },
-  "files": ["dist"],
+  "files": [
+    "dist",
+    "README.md"
+  ],
   "scripts": {
     "build": "tsc -b",
     "dev": "tsc -b --watch"
@@ -22,7 +26,14 @@
   "devDependencies": {
     "zod": "4.1.7"
   },
-  "publishConfig": { "access": "public" },
-  "keywords": ["routes", "typesafe", "zod", "spec"],
+  "publishConfig": {
+    "access": "public"
+  },
+  "keywords": [
+    "routes",
+    "typesafe",
+    "zod",
+    "spec"
+  ],
   "license": "MIT"
 }

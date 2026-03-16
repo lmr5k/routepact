@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "description": "Ky-based type-safe HTTP client for route pacts — validates responses against Zod schemas",
   "type": "module",
+  "repository": "gitlab:mr5k/routepact",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
@@ -12,7 +13,8 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "README.md"
   ],
   "scripts": {
     "build": "tsc -b",
