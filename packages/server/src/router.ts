@@ -1,10 +1,10 @@
 import { exhaustiveGuard, type HttpMethod } from "@routeweave/core";
 import express, { type RequestHandler, type Router } from "express";
+import type { RouteGroup, UnspecifiedRouteEndpoint } from "./endpoint.js";
 import {
   createRequestValidationMiddleware,
   createResponseValidationMiddleware,
 } from "./validation.js";
-import type { RouteGroup, UnspecifiedRouteEndpoint } from "./endpoint.js";
 
 type Logger = Pick<Console, "error">;
 
@@ -176,7 +176,9 @@ export function createRouter(
 
     return apiRouter;
   } catch (error) {
-    logger.error(`Failed to setup API routes: ${error instanceof Error ? error.message : String(error)}`);
+    logger.error(
+      `Failed to setup API routes: ${error instanceof Error ? error.message : String(error)}`,
+    );
     throw new Error("API Router Setup Failed", { cause: error });
   }
 }

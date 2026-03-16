@@ -10,6 +10,7 @@
     "publish:all": "npm -w @routeweave/core run build && npm -w @routeweave/core publish && npm -w @routeweave/server run build && npm -w @routeweave/server publish && npm -w @routeweave/client run build && npm -w @routeweave/client publish"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.4.7",
     "typescript": "5.8.3"
   }
 }
