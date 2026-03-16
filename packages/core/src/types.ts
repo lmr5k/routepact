@@ -53,7 +53,7 @@ export type RouteOptionsRequired<TPact extends RoutePact> =
       ? false
       : true;
 
-export type RequestResult<TPact extends RoutePact> = ApiResponse<
+export type PactResponse<TPact extends RoutePact> = ApiResponse<
   TPact["validation"] extends { response: z.ZodType<unknown> }
     ? z.infer<TPact["validation"]["response"]>
     : undefined,

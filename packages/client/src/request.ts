@@ -1,7 +1,7 @@
 import {
   buildEndpoint,
   exhaustiveGuard,
-  type RequestResult,
+  type PactResponse,
   type RouteOptions,
   type RouteOptionsRequired,
   type RoutePact,
@@ -25,7 +25,7 @@ export function createRequest(apiInstance: KyInstance, baseUrl: string) {
     ...[options]: RouteOptionsRequired<TPact> extends true
       ? [options: RouteOptions<TPact>]
       : [options?: RouteOptions<TPact>]
-  ): Promise<RequestResult<TPact>> => {
+  ): Promise<PactResponse<TPact>> => {
     const endpoint = `${baseUrl}${buildEndpoint(pact, options)}`;
 
     const responseSchema = pact.validation.response;
@@ -82,9 +82,9 @@ export function createRequest(apiInstance: KyInstance, baseUrl: string) {
       return {
         resource: dataParseResult.data,
         meta,
-      } as RequestResult<TPact>;
+      } as PactResponse<TPact>;
     }
 
-    return { resource: undefined } as RequestResult<TPact>;
+    return { resource: undefined } as PactResponse<TPact>;
   };
 }
