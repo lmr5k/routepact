@@ -1,0 +1,28 @@
+{
+  "name": "@routeweave/core",
+  "version": "0.1.0",
+  "description": "Type-safe route spec definitions shared between server and client",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": "./dist/index.js",
+      "types": "./dist/index.d.ts"
+    }
+  },
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsc -b",
+    "dev": "tsc -b --watch"
+  },
+  "peerDependencies": {
+    "zod": ">=4.0.0"
+  },
+  "devDependencies": {
+    "zod": "4.1.7"
+  },
+  "publishConfig": { "access": "public" },
+  "keywords": ["routes", "typesafe", "zod", "spec"],
+  "license": "MIT"
+}

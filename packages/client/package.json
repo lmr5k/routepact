@@ -1,0 +1,33 @@
+{
+  "name": "@routeweave/client",
+  "version": "0.1.0",
+  "description": "Ky-based type-safe HTTP client for route specs — validates responses against Zod schemas",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": "./dist/index.js",
+      "types": "./dist/index.d.ts"
+    }
+  },
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsc -b",
+    "dev": "tsc -b --watch"
+  },
+  "dependencies": {
+    "@routeweave/core": "0.1.0"
+  },
+  "publishConfig": { "access": "public" },
+  "peerDependencies": {
+    "ky": ">=1.0.0",
+    "zod": ">=4.0.0"
+  },
+  "devDependencies": {
+    "ky": "1.14.3",
+    "zod": "4.1.7"
+  },
+  "keywords": ["routes", "typesafe", "ky", "zod", "client", "fetch"],
+  "license": "MIT"
+}
