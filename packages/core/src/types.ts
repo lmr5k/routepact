@@ -1,19 +1,31 @@
 import type z from "zod/v4";
-import type { ApiResponse } from "./api.js";
+
+// ─── Primitives ───────────────────────────────────────────────────────────────
 
 export type HttpMethod = "get" | "post" | "patch" | "put" | "delete";
+export type QueryParam = Record<string, string | number | boolean | undefined>;
 
-export type RouteValidation = {
+// ─── Pact definition ──────────────────────────────────────────────────────────
+
+export type AnyRouteValidation = {
   response?: z.ZodType<unknown>;
   request?: z.ZodType<unknown>;
-  meta?: z.ZodType<unknown>;
+  query?: z.ZodType<QueryParam>;
+  params?: z.ZodType<Record<string, unknown>>;
 };
 
-export type RoutePact = {
-  path: string;
-  method: HttpMethod;
-  validation: RouteValidation;
-};
+export type RoutePact<
+  TPath extends string,
+  TMethod extends HttpMethod,
+  TValidation extends AnyRouteValidation,
+> = {
+  path: TPath;
+  method: TMethod;
+} & TValidation;
+
+export type AnyRoutePact = RoutePact<string, HttpMethod, AnyRouteValidation>;
+
+// ─── Path parameter extraction ────────────────────────────────────────────────
 
 export type ExtractParams<T extends string> =
   T extends `${string}/:${infer Param}/${infer Rest}`
@@ -26,41 +38,51 @@ export type ExpectedParams<T extends string> = {
   [Key in ExtractParams<T>]: string;
 };
 
-type ParamsOption<TPath extends string> = [ExtractParams<TPath>] extends [never]
-  ? { params?: never }
-  : { params: ExpectedParams<TPath> };
+// ─── Route options (params / payload / queries) ───────────────────────────────
 
-type PayloadOption<TPact extends RoutePact> = TPact["method"] extends
+// biome-ignore lint/complexity/noBannedTypes: needed to find the required keys
+type RequiredKeys<T> = { [K in keyof T]-?: {} extends Pick<T, K> ? never : K }[keyof T];
+type RequiredOnly<T> = Pick<T, RequiredKeys<T>>;
+
+type HasParams<TPath extends string> = [ExtractParams<TPath>] extends [never]
+  ? false
+  : true;
+
+type ParamsOption<TPath extends string> =
+  HasParams<TPath> extends true
+    ? { params: ExpectedParams<TPath> }
+    : { params?: never };
+
+type PayloadOption<TPact extends AnyRoutePact> = TPact["method"] extends
   | "post"
   | "patch"
   | "put"
-  ? TPact["validation"]["request"] extends z.ZodType<unknown>
-    ? { payload: z.infer<TPact["validation"]["request"]> }
+  ? TPact["request"] extends z.ZodType<unknown>
+    ? { payload: z.infer<TPact["request"]> }
     : { payload?: never }
   : { payload?: never };
 
-export type RouteOptions<TPact extends RoutePact> = ParamsOption<
+export type QueryOption<TPact extends AnyRoutePact> =
+  TPact["query"] extends z.ZodType<infer TQuery>
+    ? // biome-ignore lint/complexity/noBannedTypes: only make queries required if one required query exists
+      {} extends RequiredOnly<TQuery>
+      ? { queries?: TQuery }
+      : { queries: TQuery }
+    : { queries?: never };
+
+export type RouteOptions<TPact extends AnyRoutePact> = ParamsOption<
   TPact["path"]
 > &
-  PayloadOption<TPact> & {
-    queries?: Record<string, string>;
-  };
+  PayloadOption<TPact> &
+  QueryOption<TPact>;
 
-export type RouteOptionsRequired<TPact extends RoutePact> =
-  TPact["validation"]["request"] extends z.ZodType<unknown>
-    ? true
-    : [ExtractParams<TPact["path"]>] extends [never]
-      ? false
-      : true;
+export type RouteOptionsRequired<TPact extends AnyRoutePact> =
+  // biome-ignore lint/complexity/noBannedTypes: do we have any required types
+  {} extends RouteOptions<TPact> ? false : true;
 
-export type PactResponse<TPact extends RoutePact> = ApiResponse<
-  TPact["validation"] extends { response: z.ZodType<unknown> }
-    ? z.infer<TPact["validation"]["response"]>
-    : undefined,
-  TPact["validation"] extends {
-    response: z.ZodType<unknown>;
-    meta: z.ZodType<unknown>;
-  }
-    ? z.infer<TPact["validation"]["meta"]>
-    : undefined
->;
+// ─── Inferred response type ───────────────────────────────────────────────────
+
+export type PactResponse<TPact extends AnyRoutePact> =
+  TPact extends { response: z.ZodType<unknown> }
+    ? z.infer<TPact["response"]>
+    : undefined;

@@ -5,6 +5,7 @@
     "packages/*"
   ],
   "scripts": {
+    "test": "vitest run",
     "build": "npm run build --workspaces",
     "build:core": "npm -w @routepact/core run build",
     "build:server": "npm -w @routepact/server run build",
@@ -17,6 +18,10 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.4.7",
-    "typescript": "5.8.3"
+    "@types/supertest": "7.2.0",
+    "supertest": "7.2.2",
+    "typescript": "5.8.3",
+    "vitest": "4.1.0",
+    "zod": "4.1.7"
   }
 }
