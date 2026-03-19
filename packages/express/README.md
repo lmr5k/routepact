@@ -1,11 +1,11 @@
-# @routepact/server
+# @routepact/express
 
 Express adapter for `@routepact/core` pacts. Provides type-safe endpoint builders, request/response validation middleware, and a versioned router factory.
 
 ## Installation
 
 ```bash
-npm install @routepact/server @routepact/core express zod
+npm install @routepact/express @routepact/core express zod
 npm install -D @types/express
 ```
 
@@ -16,7 +16,7 @@ npm install -D @types/express
 Wraps a handler with a pact, giving the `req` and `res` objects types inferred directly from the pact's Zod schemas.
 
 ```ts
-import { defineEndpoint } from "@routepact/server";
+import { defineEndpoint } from "@routepact/express";
 import { PostPacts } from "../shared/pacts/post.pact";
 
 const createPost = defineEndpoint({
@@ -60,7 +60,7 @@ const listPosts = defineEndpoint({
 Takes a config with a `basePath` and route groups and returns an Express router mounted at that path.
 
 ```ts
-import { createRouter } from "@routepact/server";
+import { createRouter } from "@routepact/express";
 import {
   createPost,
   getPostById,
@@ -99,7 +99,7 @@ The router detects and throws on duplicate route registrations (`[method] path` 
 Helper to define a route group with full type checking before passing it to `createRouter`:
 
 ```ts
-import { defineRouteGroup } from "@routepact/server";
+import { defineRouteGroup } from "@routepact/express";
 
 const publicRoutes = defineRouteGroup({
   description: "Public routes",
@@ -114,7 +114,7 @@ const publicRoutes = defineRouteGroup({
 Apply Express middleware to every endpoint in a route group. Common use case: protecting a group of routes with an auth check.
 
 ```ts
-import { createRouter } from "@routepact/server";
+import { createRouter } from "@routepact/express";
 import { requireAuth } from "./middlewares/auth";
 import { listPosts, createPost } from "./post.endpoints";
 
@@ -139,7 +139,7 @@ const router = createRouter({
 Type-safe middleware that augments the `req` object. The properties it returns are merged into the request type seen by the handler.
 
 ```ts
-import { createEndpointMiddleware, defineEndpoint } from "@routepact/server";
+import { createEndpointMiddleware, defineEndpoint } from "@routepact/express";
 import { PostPacts } from "../shared/pacts/post.pact";
 import { getSessionFromRequest } from "./auth";
 
@@ -184,7 +184,7 @@ Request and response validation is applied automatically when a pact has the cor
 import {
   createRequestValidationMiddleware,
   createResponseValidationMiddleware,
-} from "@routepact/server";
+} from "@routepact/express";
 import { z } from "zod";
 
 // Validates req.body against the schema
@@ -214,7 +214,7 @@ import {
   ValidationError,
   RequestValidationError,
   ResponseValidationError,
-} from "@routepact/server";
+} from "@routepact/express";
 
 app.use((err, req, res, next) => {
   if (err instanceof RequestValidationError) {

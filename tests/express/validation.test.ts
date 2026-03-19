@@ -1,7 +1,7 @@
 import {
   createRequestValidationMiddleware,
   RequestValidationError,
-} from "@routepact/server";
+} from "@routepact/express";
 import { describe, expect, it, vi } from "vitest";
 import z from "zod/v4";
 

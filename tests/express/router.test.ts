@@ -4,7 +4,7 @@ import {
   createRouter,
   defineEndpoint,
   defineRouteGroup,
-} from "@routepact/server";
+} from "@routepact/express";
 import express from "express";
 import supertest from "supertest";
 import { describe, expect, it, vi } from "vitest";
@@ -23,7 +23,6 @@ const createUserPact = definePact({
 const getUserByIdPact = definePact({
   path: "/users/:id",
   method: "get",
-  params: z.object({ id: z.string() }),
   response: z.object({ name: z.string() }),
 });
 const searchUsersPact = definePact({
