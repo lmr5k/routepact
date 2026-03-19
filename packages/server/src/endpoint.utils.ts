@@ -13,7 +13,7 @@ import type {
  * @example
  * const getUser = createEndpoint({
  *   pact: UserPacts.getById,
- *   handler: (req, res) => { res.json({ resource: req.body.resource }); },
+ *   handler: (req, res) => { res.json({ req.body }); },
  * });
  */
 export function defineEndpoint<
@@ -35,7 +35,7 @@ export function defineEndpoint<
  *  endpoints: [
  *    createEndpoint({
  *      pact: UserPacts.getById,
- *      handler: (req, res) => { res.json({ resource: req.body.resource }); }
+ *      handler: (req, res) => { res.json({ req.body.resource }); }
  *    })
  * });
  */

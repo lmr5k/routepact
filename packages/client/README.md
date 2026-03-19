@@ -32,24 +32,23 @@ Pass a pact to `request`. TypeScript infers everything from the pact — what op
 import { PostPacts } from "../shared/pacts/post.pact";
 
 // GET /posts — no options needed
-const { resource: posts, meta } = await request(PostPacts.list);
+const posts = await request(PostPacts.list);
 // posts: { id: string; title: string }[]
-// meta: { total: number; page: number } | undefined
 
 // GET /posts/:id — params are required
-const { resource: post } = await request(PostPacts.getById, {
+const post = await request(PostPacts.getById, {
   params: { id: "abc" },
 });
 // post: { id: string; title: string; body: string }
 
 // POST /posts — payload is required, typed from the request schema
-const { resource: created } = await request(PostPacts.create, {
+const created = await request(PostPacts.create, {
   payload: { title: "Hello", body: "World" },
 });
 // created: { id: string; title: string; body: string }
 
 // PATCH /posts/:id — both params and payload
-const { resource: updated } = await request(PostPacts.update, {
+const updated = await request(PostPacts.update, {
   params: { id: "abc" },
   payload: { title: "Updated title" },
 });
@@ -64,7 +63,7 @@ Query parameters are typed from the pact's `query` Zod schema. If the schema has
 
 ```ts
 // pact defined with: query: z.object({ page: z.string().optional(), sort: z.string() })
-const { resource: posts } = await request(PostPacts.list, {
+const posts = await request(PostPacts.list, {
   queries: { sort: "createdAt", page: "2" },
 });
 // → GET /posts?sort=createdAt&page=2
@@ -99,7 +98,7 @@ export const request = createRequest(api, "");
 You can also pass per-request ky hooks via the `hooks` option:
 
 ```ts
-const { resource: post } = await request(PostPacts.getById, {
+const post = await request(PostPacts.getById, {
   params: { id: "abc" },
   hooks: {
     beforeRequest: [(req) => req.headers.set("X-Trace-Id", traceId)],
@@ -115,7 +114,9 @@ If the pact defines a `response` or `meta` Zod schema, the client validates the 
 import { ClientValidationError } from "@routepact/client";
 
 try {
-  const { resource } = await request(PostPacts.getById, { params: { id: "abc" } });
+  const { resource } = await request(PostPacts.getById, {
+    params: { id: "abc" },
+  });
 } catch (err) {
   if (err instanceof ClientValidationError) {
     console.error(err.field); // "resource" or "meta"
@@ -148,8 +149,10 @@ export const externalRequest = createRequest(
 Returns an async function with the signature:
 
 ```ts
-<TPact extends AnyRoutePact>(pact: TPact, options?: ClientRequestOptions<TPact>) =>
-  Promise<PactResponse<TPact>>;
+<TPact extends AnyRoutePact>(
+  pact: TPact,
+  options?: ClientRequestOptions<TPact>,
+) => Promise<PactResponse<TPact>>;
 ```
 
 - `pact` — a pact created with `definePact` from `@routepact/core`
@@ -161,8 +164,8 @@ Returns an async function with the signature:
 
 ## Type reference
 
-| Export                        | Description                                                                 |
-| ----------------------------- | --------------------------------------------------------------------------- |
-| `createRequest(ky, baseUrl)`  | Creates a typed request function bound to a ky instance and base URL        |
+| Export                        | Description                                                                        |
+| ----------------------------- | ---------------------------------------------------------------------------------- |
+| `createRequest(ky, baseUrl)`  | Creates a typed request function bound to a ky instance and base URL               |
 | `ClientRequestOptions<TPact>` | Options accepted by the request function — `params`, `payload`, `queries`, `hooks` |
-| `ClientValidationError`       | Thrown when response or meta validation fails — has `field` and `cause`     |
+| `ClientValidationError`       | Thrown when response or meta validation fails — has `field` and `cause`            |

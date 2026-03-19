@@ -159,7 +159,7 @@ const createPost = defineEndpoint({
       ...req.body.resource,
       authorId: req.user.id,
     });
-    res.status(201).json({ resource: post });
+    res.status(201).json({ post });
   },
 });
 ```
@@ -191,7 +191,11 @@ import { z } from "zod";
 app.use(createRequestValidationMiddleware(z.object({ name: z.string() })));
 
 // Validates res.json(...) before sending
-app.use(createResponseValidationMiddleware(z.object({ id: z.string(), name: z.string() })));
+app.use(
+  createResponseValidationMiddleware(
+    z.object({ id: z.string(), name: z.string() }),
+  ),
+);
 ```
 
 ### Validation errors
@@ -200,7 +204,7 @@ When validation fails, the middleware calls `next(error)` with one of these:
 
 | Error class               | Status | When                                               |
 | ------------------------- | ------ | -------------------------------------------------- |
-| `RequestValidationError`  | 400    | `req.body` or `req.query` fails validation |
+| `RequestValidationError`  | 400    | `req.body` or `req.query` fails validation         |
 | `ResponseValidationError` | 500    | `res.json({ resource })` fails the response schema |
 
 Both expose a `cause` property with the raw `ZodError`. Register an error handler in your Express app to format them:
@@ -232,22 +236,22 @@ app.use((err, req, res, next) => {
 
 ## Type reference
 
-| Export                                                 | Description                                                               |
-| ------------------------------------------------------ | ------------------------------------------------------------------------- |
-| `defineEndpoint(config)`                               | Creates a typed endpoint from a pact + handler                            |
-| `defineRouteGroup(group)`                              | Creates a typed route group                                               |
-| `createEndpointMiddleware(handler)`                    | Creates a type-augmenting middleware                                      |
-| `createRouter(config, options?)`                       | Builds a versioned Express router                                         |
-| `createRequestValidationMiddleware(schema)`            | Validates `req.body.resource`                                             |
-| `createResponseValidationMiddleware(resource?, meta?)` | Validates `res.json(...)` output                                          |
-| `ValidationError`                                      | Base class for all validation errors — has `status` and `cause: ZodError` |
-| `RequestValidationError`                               | Extends `ValidationError` — thrown on bad request, params, or query (400) |
-| `ResponseValidationError`                              | Extends `ValidationError` — thrown on bad response body (status 500)      |
-| `BaseRequest<T>`                                       | Express `Request` with typed `body`, `parsedParams`, `parsedQueries`          |
-| `BackendApiResponse<TRes, TMeta>`                      | Express `Response` with typed `json()`                                    |
-| `EndpointMiddleware<TAdds>`                            | A middleware that augments `req` with `TAdds`                             |
-| `RouteEndpoint<TPact, TMiddlewares>`                   | Full endpoint type including handler and middlewares                      |
-| `RouteGroup`                                           | A group of endpoints with optional shared middleware                      |
-| `RouterConfig`                                         | Config passed to `createRouter`                                           |
-| `RouterOptions`                                        | Options passed to `createRouter` — `logger`                               |
+| Export                                                 | Description                                                                |
+| ------------------------------------------------------ | -------------------------------------------------------------------------- |
+| `defineEndpoint(config)`                               | Creates a typed endpoint from a pact + handler                             |
+| `defineRouteGroup(group)`                              | Creates a typed route group                                                |
+| `createEndpointMiddleware(handler)`                    | Creates a type-augmenting middleware                                       |
+| `createRouter(config, options?)`                       | Builds a versioned Express router                                          |
+| `createRequestValidationMiddleware(schema)`            | Validates `req.body.resource`                                              |
+| `createResponseValidationMiddleware(resource?, meta?)` | Validates `res.json(...)` output                                           |
+| `ValidationError`                                      | Base class for all validation errors — has `status` and `cause: ZodError`  |
+| `RequestValidationError`                               | Extends `ValidationError` — thrown on bad request, params, or query (400)  |
+| `ResponseValidationError`                              | Extends `ValidationError` — thrown on bad response body (status 500)       |
+| `BaseRequest<T>`                                       | Express `Request` with typed `body`, `parsedParams`, `parsedQueries`       |
+| `BackendApiResponse<TRes, TMeta>`                      | Express `Response` with typed `json()`                                     |
+| `EndpointMiddleware<TAdds>`                            | A middleware that augments `req` with `TAdds`                              |
+| `RouteEndpoint<TPact, TMiddlewares>`                   | Full endpoint type including handler and middlewares                       |
+| `RouteGroup`                                           | A group of endpoints with optional shared middleware                       |
+| `RouterConfig`                                         | Config passed to `createRouter`                                            |
+| `RouterOptions`                                        | Options passed to `createRouter` — `logger`                                |
 | `Logger`                                               | `Pick<Console, "error">` — the logger interface expected by `createRouter` |
