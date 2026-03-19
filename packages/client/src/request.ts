@@ -3,12 +3,11 @@ import {
   buildEndpoint,
   exhaustiveGuard,
   type PactResponse,
-  type RouteOptions,
   type RouteOptionsRequired,
 } from "@routepact/core";
-import type { Hooks, KyInstance, KyResponse } from "ky";
-import type z from "zod/v4";
+import type { KyInstance, KyResponse } from "ky";
 import { ClientValidationError } from "./errors.js";
+import type { ClientRequestOptions } from "./types.js";
 
 /**
  * Creates a type-safe request function bound to a ky instance and base URL.
@@ -24,8 +23,8 @@ export function createRequest(apiInstance: KyInstance, baseUrl: string) {
   return async <TPact extends AnyRoutePact>(
     pact: TPact,
     ...[options]: RouteOptionsRequired<TPact> extends true
-      ? [options: RouteOptions<TPact> & { hooks?: Hooks }]
-      : [options?: RouteOptions<TPact> & { hooks?: Hooks }]
+      ? [options: ClientRequestOptions<TPact>]
+      : [options?: ClientRequestOptions<TPact>]
   ): Promise<PactResponse<TPact>> => {
     const endpoint = `${baseUrl}${buildEndpoint(pact, options)}`;
 
@@ -34,7 +33,6 @@ export function createRequest(apiInstance: KyInstance, baseUrl: string) {
     }
 
     const responseSchema = pact.response;
-    const responseMetaSchema = pact.meta;
     const kyOptions = { hooks: options?.hooks };
 
     let httpResponse: KyResponse;
@@ -45,19 +43,19 @@ export function createRequest(apiInstance: KyInstance, baseUrl: string) {
       case "post":
         httpResponse = await apiInstance.post(endpoint, {
           ...kyOptions,
-          json: { resource: options?.payload ?? {} },
+          json: options?.payload ?? {},
         });
         break;
       case "patch":
         httpResponse = await apiInstance.patch(endpoint, {
           ...kyOptions,
-          json: { resource: options?.payload ?? {} },
+          json: options?.payload ?? {},
         });
         break;
       case "put":
         httpResponse = await apiInstance.put(endpoint, {
           ...kyOptions,
-          json: { resource: options?.payload ?? {} },
+          json: options?.payload ?? {},
         });
         break;
       case "delete":
@@ -73,32 +71,16 @@ export function createRequest(apiInstance: KyInstance, baseUrl: string) {
       );
     }
 
-    const data = await httpResponse.json<{
-      resource?: unknown;
-      meta?: unknown;
-    }>();
-
-    if (data.resource && responseSchema) {
-      const dataParseResult = responseSchema.safeParse(data.resource);
-      if (!dataParseResult.success) {
-        throw new ClientValidationError("resource", dataParseResult.error);
-      }
-
-      let meta: z.infer<TPact["meta"]> | undefined;
-      if (responseMetaSchema && data.meta) {
-        const metaParseResult = responseMetaSchema.safeParse(data.meta);
-        if (!metaParseResult.success) {
-          throw new ClientValidationError("meta", metaParseResult.error);
-        }
-        meta = metaParseResult.data as z.infer<TPact["meta"]>;
-      }
-
-      return {
-        resource: dataParseResult.data,
-        meta,
-      } as PactResponse<TPact>;
+    if (!responseSchema) {
+      return undefined as PactResponse<TPact>;
     }
 
-    return { resource: undefined } as PactResponse<TPact>;
+    const data = await httpResponse.json<unknown>();
+    const parseResult = responseSchema.safeParse(data);
+    if (!parseResult.success) {
+      throw new ClientValidationError("response", parseResult.error);
+    }
+
+    return parseResult.data as PactResponse<TPact>;
   };
 }

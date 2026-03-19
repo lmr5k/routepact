@@ -1,30 +1,18 @@
 import type z from "zod/v4";
 
-export interface ApiResponse<TResource, TMeta = undefined> {
-  resource: TResource;
-  meta?: TMeta;
-  message?: string;
-}
+// ─── Primitives ───────────────────────────────────────────────────────────────
 
-export interface ApiRequest<TResource> {
-  resource: TResource;
-}
-
-export type QueryParam = Record<string, string | number | boolean | undefined>;
 export type HttpMethod = "get" | "post" | "patch" | "put" | "delete";
+export type QueryParam = Record<string, string | number | boolean | undefined>;
+
+// ─── Pact definition ──────────────────────────────────────────────────────────
 
 export type AnyRouteValidation = {
   response?: z.ZodType<unknown>;
   request?: z.ZodType<unknown>;
-  meta?: z.ZodType<unknown>;
   query?: z.ZodType<QueryParam>;
-  params?: z.ZodType<Record<string, string>>;
+  params?: z.ZodType<Record<string, unknown>>;
 };
-
-export type RouteValidation<TPath extends string> = AnyRouteValidation &
-  ([ExtractParams<TPath>] extends [never]
-    ? { params?: never }
-    : { params: z.ZodType<ExpectedParams<TPath>> });
 
 export type RoutePact<
   TPath extends string,
@@ -37,6 +25,8 @@ export type RoutePact<
 
 export type AnyRoutePact = RoutePact<string, HttpMethod, AnyRouteValidation>;
 
+// ─── Path parameter extraction ────────────────────────────────────────────────
+
 export type ExtractParams<T extends string> =
   T extends `${string}/:${infer Param}/${infer Rest}`
     ? Param | ExtractParams<`/${Rest}`>
@@ -47,6 +37,12 @@ export type ExtractParams<T extends string> =
 export type ExpectedParams<T extends string> = {
   [Key in ExtractParams<T>]: string;
 };
+
+// ─── Route options (params / payload / queries) ───────────────────────────────
+
+// biome-ignore lint/complexity/noBannedTypes: needed to find the required keys
+type RequiredKeys<T> = { [K in keyof T]-?: {} extends Pick<T, K> ? never : K }[keyof T];
+type RequiredOnly<T> = Pick<T, RequiredKeys<T>>;
 
 type HasParams<TPath extends string> = [ExtractParams<TPath>] extends [never]
   ? false
@@ -84,18 +80,9 @@ export type RouteOptionsRequired<TPact extends AnyRoutePact> =
   // biome-ignore lint/complexity/noBannedTypes: do we have any required types
   {} extends RouteOptions<TPact> ? false : true;
 
-export type PactResponse<TPact extends AnyRoutePact> = ApiResponse<
+// ─── Inferred response type ───────────────────────────────────────────────────
+
+export type PactResponse<TPact extends AnyRoutePact> =
   TPact extends { response: z.ZodType<unknown> }
     ? z.infer<TPact["response"]>
-    : undefined,
-  TPact extends { response: z.ZodType<unknown>; meta: z.ZodType<unknown> }
-    ? z.infer<TPact["meta"]>
-    : undefined
->;
-
-type RequiredKeys<T> = {
-  // biome-ignore lint/complexity/noBannedTypes: needed to find the required keys
-  [K in keyof T]-?: {} extends Pick<T, K> ? never : K;
-}[keyof T];
-
-type RequiredOnly<T> = Pick<T, RequiredKeys<T>>;
+    : undefined;

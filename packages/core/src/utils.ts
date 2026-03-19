@@ -1,10 +1,10 @@
 import type {
   AnyRoutePact,
+  AnyRouteValidation,
   ExpectedParams,
   HttpMethod,
   RouteOptions,
   RoutePact,
-  RouteValidation,
 } from "./types.js";
 
 export function exhaustiveGuard(_value: never): never {
@@ -57,7 +57,7 @@ export function buildEndpoint<TPact extends AnyRoutePact>(
 export function definePact<
   const TPath extends string,
   TMethod extends HttpMethod,
-  TValidation extends RouteValidation<TPath>,
+  TValidation extends AnyRouteValidation,
 >(
   pact: RoutePact<TPath, TMethod, TValidation>,
 ): RoutePact<TPath, TMethod, TValidation> {

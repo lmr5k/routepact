@@ -8,82 +8,77 @@ Shared types and utilities for defining type-safe route pacts. This package is t
 npm install @routepact/core zod
 ```
 
-## Defining a route spec
+## Defining a pact
 
-A `RoutePact` describes a single endpoint: its path, HTTP method, and optional Zod schemas for request body, response body, and response metadata.
+A pact describes a single endpoint: its path, HTTP method, and optional Zod schemas for the request body, response body, query parameters, path parameters, and response metadata.
+
+Use `definePact` to get full type inference while keeping literal types (exact path strings, method literals):
 
 ```ts
 import { z } from "zod";
-import type { RoutePact } from "@routepact/core";
+import { definePact } from "@routepact/core";
 
 export const PostPacts = {
-  list: {
+  list: definePact({
     method: "get",
     path: "/posts",
-    validation: {
-      response: z.object({ id: z.string(), title: z.string() }).array(),
-      meta: z.object({ total: z.number(), page: z.number() }),
-    },
-  },
-  getById: {
+    response: z.object({
+      items: z.object({ id: z.string(), title: z.string() }).array(),
+      total: z.number(),
+      page: z.number(),
+    }),
+    query: z.object({ page: z.string().optional(), limit: z.string().optional() }),
+  }),
+  getById: definePact({
     method: "get",
     path: "/posts/:id",
-    validation: {
-      response: z.object({
-        id: z.string(),
-        title: z.string(),
-        body: z.string(),
-      }),
-    },
-  },
-  create: {
+    response: z.object({
+      id: z.string(),
+      title: z.string(),
+      body: z.string(),
+    }),
+  }),
+  create: definePact({
     method: "post",
     path: "/posts",
-    validation: {
-      request: z.object({ title: z.string(), body: z.string() }),
-      response: z.object({
-        id: z.string(),
-        title: z.string(),
-        body: z.string(),
-      }),
-    },
-  },
-  update: {
+    request: z.object({ title: z.string(), body: z.string() }),
+    response: z.object({
+      id: z.string(),
+      title: z.string(),
+      body: z.string(),
+    }),
+  }),
+  update: definePact({
     method: "patch",
     path: "/posts/:id",
-    validation: {
-      request: z.object({
-        title: z.string().optional(),
-        body: z.string().optional(),
-      }),
-      response: z.object({
-        id: z.string(),
-        title: z.string(),
-        body: z.string(),
-      }),
-    },
-  },
-  delete: {
+    request: z.object({
+      title: z.string().optional(),
+      body: z.string().optional(),
+    }),
+    response: z.object({
+      id: z.string(),
+      title: z.string(),
+      body: z.string(),
+    }),
+  }),
+  delete: definePact({
     method: "delete",
     path: "/posts/:id",
-    validation: {},
-  },
-} satisfies Record<string, RoutePact>;
+  }),
+};
 ```
 
-Using `satisfies Record<string, RoutePact>` lets TypeScript keep the literal types (exact path strings, exact method literals) while still validating the shape.
+## Validation schemas
 
-## Validation rules
-
-| Field                 | Required                        | Description                                  |
-| --------------------- | ------------------------------- | -------------------------------------------- |
-| `validation.request`  | Only for `post`, `patch`, `put` | Zod schema for `req.body.resource`           |
-| `validation.response` | Optional                        | Zod schema for `res.json({ resource: ... })` |
-| `validation.meta`     | Optional                        | Zod schema for `res.json({ meta: ... })`     |
+| Field      | Required for                    | Description                                                       |
+| ---------- | ------------------------------- | ----------------------------------------------------------------- |
+| `request`  | Only for `post`, `patch`, `put` | Zod schema for `req.body` on the server                           |
+| `response` | Optional                        | Zod schema for the full response body sent via `res.json(...)`    |
+| `query`    | Optional                        | Zod schema for query parameters — typed on both server and client |
 
 ## Path parameters
 
-Parameters in the path are extracted as a type-safe object. If a path contains `:id`, the `params` option is required and typed as `{ id: string }`.
+Parameters in the path (`:param`) are extracted as a type-safe object. If a path contains `:id`, the `params` option is required and typed as `{ id: string }`.
 
 ```ts
 // TypeScript requires params when the path has parameters
@@ -93,35 +88,34 @@ await request(PostPacts.getById, { params: { id: "abc" } });
 await request(PostPacts.list);
 ```
 
-## API response shape
+On the server, `req.parsedParams` is automatically populated from `req.params` and typed as `{ [key: string]: string }` based on the path string — no Zod schema needed.
 
-All endpoints follow the same envelope:
+## Query parameters
+
+Add a `query` Zod schema to make query parameters type-safe on both server and client. If any field in the schema is required, TypeScript will require the `queries` option at the call site:
 
 ```ts
-// Response body sent from the server
-interface ApiResponse<TResource, TMeta> {
-  resource: TResource;
-  meta?: TMeta;
-  message?: string;
-}
+const list = definePact({
+  method: "get",
+  path: "/posts",
+  query: z.object({ page: z.string().optional(), sort: z.string() }), // sort is required
+});
 
-// Request body sent to the server
-interface ApiRequest<TResource> {
-  resource: TResource;
-}
+// TypeScript requires queries.sort
+await request(list, { queries: { sort: "createdAt" } });
 ```
 
 ## Type reference
 
-| Type                          | Description                                                       |
-| ----------------------------- | ----------------------------------------------------------------- |
-| `RoutePact`                   | Base type for a single endpoint definition                        |
-| `RouteValidation`             | The `validation` field of a spec                                  |
-| `HttpMethod`                  | `"get" \| "post" \| "patch" \| "put" \| "delete"`                 |
-| `RouteOptions<TPact>`         | Inferred options (params, payload, queries) for a spec            |
-| `RouteOptionsRequired<TPact>` | `true` if options are required (has params or request schema)     |
-| `RequestResult<TPact>`        | Inferred return type when calling a spec from the client          |
-| `ExtractParams<TPath>`        | Extracts parameter names from a path string                       |
-| `ExpectedParams<TPath>`       | Maps extracted param names to `string` values                     |
-| `ApiRequest<T>`               | `{ resource: T }` — request body envelope                         |
-| `ApiResponse<T, M>`           | `{ resource: T; meta?: M; message?: string }` — response envelope |
+| Type                          | Description                                                                        |
+| ----------------------------- | ---------------------------------------------------------------------------------- |
+| `RoutePact`                   | Generic type for a single pact definition                                          |
+| `AnyRoutePact`                | Widened pact type — used internally and in package integrations                    |
+| `AnyRouteValidation`          | The set of optional Zod schemas that can be attached to a pact                     |
+| `HttpMethod`                  | `"get" \| "post" \| "patch" \| "put" \| "delete"`                                 |
+| `RouteOptions<TPact>`         | Inferred call-site options (params, payload, queries) for a pact                   |
+| `RouteOptionsRequired<TPact>` | `true` if options are required (pact has params or a request schema)               |
+| `QueryOption<TPact>`          | Inferred `queries` option — required if the query schema has required fields       |
+| `PactResponse<TPact>`         | Inferred return type when calling a pact from the client — `z.infer<response>` or `undefined` |
+| `ExtractParams<TPath>`        | Extracts parameter names from a path string                                        |
+| `ExpectedParams<TPath>`       | Maps extracted param names to `string` values                                      |

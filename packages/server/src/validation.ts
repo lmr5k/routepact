@@ -10,10 +10,7 @@ export function createRequestValidationMiddleware(schema: z.ZodType) {
     next: NextFunction,
   ): Promise<void> => {
     try {
-      const validatedData = schema.parse(req.body?.resource);
-      if (req.body) {
-        req.body.resource = validatedData;
-      }
+      req.body = schema.parse(req.body);
       next();
     } catch (error) {
       if (error instanceof z.ZodError) {
@@ -34,7 +31,7 @@ export function createParamsValidationMiddleware(
     next: NextFunction,
   ): Promise<void> => {
     try {
-      req.parsedParams = schema.parse(req.params);
+      req.parsedParams = { ...req.params, ...schema.parse(req.params) };
       next();
     } catch (error) {
       if (error instanceof z.ZodError) {
@@ -67,14 +64,11 @@ export function createQueryValidationMiddleware(
   };
 }
 
-export function createResponseValidationMiddleware(
-  resourceSchema?: z.ZodType,
-  metaSchema?: z.ZodType,
-) {
+export function createResponseValidationMiddleware(schema?: z.ZodType) {
   return async (
     _req: Request,
-    // biome-ignore lint/suspicious/noExplicitAny: response and meta not known
-    res: BackendApiResponse<any, any>,
+    // biome-ignore lint/suspicious/noExplicitAny: response type not known
+    res: BackendApiResponse<any>,
     next: NextFunction,
   ): Promise<void> => {
     const originalJson = res.json;
@@ -85,15 +79,8 @@ export function createResponseValidationMiddleware(
       }
 
       try {
-        if (body.resource && resourceSchema) {
-          body.resource = resourceSchema.parse(body.resource);
-        }
-
-        if (body.meta && metaSchema) {
-          body.meta = metaSchema.parse(body.meta);
-        }
-
-        return originalJson.call(this, body);
+        const validated = schema ? schema.parse(body) : body;
+        return originalJson.call(this, validated);
       } catch (error) {
         if (error instanceof z.ZodError) {
           next(new ResponseValidationError(error));

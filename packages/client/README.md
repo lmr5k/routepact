@@ -1,6 +1,6 @@
 # @routepact/client
 
-ky-based HTTP client for `@routepact/core` pacts. Pass a spec and get back a fully-typed response — params, payload, and return type are all inferred automatically.
+ky-based HTTP client for `@routepact/core` pacts. Pass a pact and get back a fully-typed response — params, payload, queries, and return type are all inferred automatically.
 
 ## Installation
 
@@ -26,10 +26,10 @@ export const request = createRequest(api, "https://api.example.com");
 
 ## Making requests
 
-Pass a spec to `request`. TypeScript infers everything from the spec — what options are required, what the return type is, and whether `params` or `payload` are needed.
+Pass a pact to `request`. TypeScript infers everything from the pact — what options are required, what the return type is, and whether `params`, `payload`, or `queries` are needed.
 
 ```ts
-import { PostPacts } from "../shared/pacts/post.spec";
+import { PostPacts } from "../shared/pacts/post.pact";
 
 // GET /posts — no options needed
 const { resource: posts, meta } = await request(PostPacts.list);
@@ -60,14 +60,17 @@ await request(PostPacts.delete, { params: { id: "abc" } });
 
 ## Query parameters
 
-Pass arbitrary query params via the `queries` option. They are appended as a query string.
+Query parameters are typed from the pact's `query` Zod schema. If the schema has required fields, TypeScript will require `queries` at the call site:
 
 ```ts
+// pact defined with: query: z.object({ page: z.string().optional(), sort: z.string() })
 const { resource: posts } = await request(PostPacts.list, {
-  queries: { page: "2", limit: "20", sort: "createdAt" },
+  queries: { sort: "createdAt", page: "2" },
 });
-// → GET /posts?page=2&limit=20&sort=createdAt
+// → GET /posts?sort=createdAt&page=2
 ```
+
+If the pact has no `query` schema, `queries` accepts `never` and TypeScript will prevent you from passing it.
 
 ## Customising the ky instance
 
@@ -93,17 +96,35 @@ export const request = createRequest(api, "");
 // baseUrl is empty because prefixUrl is set on the ky instance
 ```
 
+You can also pass per-request ky hooks via the `hooks` option:
+
+```ts
+const { resource: post } = await request(PostPacts.getById, {
+  params: { id: "abc" },
+  hooks: {
+    beforeRequest: [(req) => req.headers.set("X-Trace-Id", traceId)],
+  },
+});
+```
+
 ## Response validation
 
-If the spec defines a `response` or `meta` Zod schema, the client validates the data before returning it. If validation fails, an error is thrown:
+If the pact defines a `response` or `meta` Zod schema, the client validates the data before returning it. If validation fails, a `ClientValidationError` is thrown:
 
+```ts
+import { ClientValidationError } from "@routepact/client";
+
+try {
+  const { resource } = await request(PostPacts.getById, { params: { id: "abc" } });
+} catch (err) {
+  if (err instanceof ClientValidationError) {
+    console.error(err.field); // "resource" or "meta"
+    console.error(err.cause); // raw ZodError
+  }
+}
 ```
-Error: resource validation failed
-```
 
-The raw `ZodError` is available as `error.cause`.
-
-If the spec has no response schema, `resource` is typed as `undefined` and no validation runs.
+If the pact has no response schema, `resource` is typed as `undefined` and no validation runs.
 
 ## Multiple API instances
 
@@ -127,12 +148,21 @@ export const externalRequest = createRequest(
 Returns an async function with the signature:
 
 ```ts
-<TPact extends RoutePact>(pact: TPact, options?: RouteOptions<TPact>) =>
-  Promise<RequestResult<TPact>>;
+<TPact extends AnyRoutePact>(pact: TPact, options?: ClientRequestOptions<TPact>) =>
+  Promise<PactResponse<TPact>>;
 ```
 
-- `pact` — a `RoutePact` from `@routepact/core`
+- `pact` — a pact created with `definePact` from `@routepact/core`
 - `options.params` — required when the path contains `:param` segments
-- `options.payload` — required for `post`, `patch`, `put` when the spec has a request schema
-- `options.queries` — optional `Record<string, string>` appended as a query string
-- Returns `{ resource, meta? }` typed from the spec's response and meta schemas
+- `options.payload` — required for `post`, `patch`, `put` when the pact has a `request` schema
+- `options.queries` — typed from the pact's `query` schema; required if the schema has required fields
+- `options.hooks` — optional ky hooks for this specific request
+- Returns `{ resource, meta? }` typed from the pact's `response` and `meta` schemas
+
+## Type reference
+
+| Export                        | Description                                                                 |
+| ----------------------------- | --------------------------------------------------------------------------- |
+| `createRequest(ky, baseUrl)`  | Creates a typed request function bound to a ky instance and base URL        |
+| `ClientRequestOptions<TPact>` | Options accepted by the request function — `params`, `payload`, `queries`, `hooks` |
+| `ClientValidationError`       | Thrown when response or meta validation fails — has `field` and `cause`     |

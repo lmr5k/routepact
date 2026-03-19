@@ -1,16 +1,13 @@
-import type { AnyRoutePact, ApiRequest, ApiResponse } from "@routepact/core";
+import type { AnyRoutePact, ExpectedParams, ExtractParams } from "@routepact/core";
 import type { NextFunction, Request, RequestHandler, Response } from "express";
 import type z from "zod/v4";
 
-export interface BackendApiResponse<
-  TRes = null,
-  TMeta = null,
-> extends Response {
-  json: (body: ApiResponse<TRes, TMeta>) => this;
+export interface BackendApiResponse<TRes = null> extends Response {
+  json: (body: TRes) => this;
 }
 
 export interface BaseRequest<T = null> extends Request {
-  body: ApiRequest<T>;
+  body: T;
   parsedParams?: Record<string, unknown>;
   parsedQueries?: Record<string, unknown>;
 }
@@ -33,8 +30,8 @@ export type MergeMiddlewares<T extends readonly EndpointMiddleware<object>[]> =
       {};
 
 export type EndpointMiddlewareHandler<TAdds extends object> = (
-  req: BaseRequest<AnyRoutePact>,
-  res: BackendApiResponse<AnyRoutePact>,
+  req: BaseRequest<unknown>,
+  res: BackendApiResponse<unknown>,
   next: NextFunction,
 ) => Promise<TAdds | undefined> | TAdds | undefined;
 
@@ -51,8 +48,10 @@ export type RouteEndpoint<
         : null
     > &
       (TPact extends { params: z.ZodType<infer TParams> }
-        ? { parsedParams: TParams }
-        : { parsedParams?: never }) &
+        ? { parsedParams: Omit<ExpectedParams<TPact["path"]>, keyof TParams> & TParams }
+        : [ExtractParams<TPact["path"]>] extends [never]
+          ? { parsedParams?: never }
+          : { parsedParams: ExpectedParams<TPact["path"]> }) &
       (TPact extends { query: z.ZodType<infer TQuery> }
         ? { parsedQueries: TQuery }
         : { parsedQueries?: never }) &
@@ -60,8 +59,7 @@ export type RouteEndpoint<
     res: BackendApiResponse<
       TPact extends { response: z.ZodType<unknown> }
         ? z.infer<TPact["response"]>
-        : null,
-      TPact extends { meta: z.ZodType<unknown> } ? z.infer<TPact["meta"]> : null
+        : null
     >,
     next: () => void,
   ) => void | Promise<void>;
@@ -82,6 +80,14 @@ export interface RouteGroup {
 }
 
 export interface RouterConfig {
-  version: number;
+  basePath: string;
   routeGroups: RouteGroup[];
+}
+
+// ─── Router options ───────────────────────────────────────────────────────────
+
+export type Logger = Pick<Console, "error">;
+
+export interface RouterOptions {
+  logger?: Logger;
 }

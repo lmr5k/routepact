@@ -53,17 +53,8 @@ function makeApp(router: express.Router, errorHandler = false) {
 }
 
 describe("createRouter — config validation", () => {
-  it("throws when version is 0", () => {
-    expect(() =>
-      createRouter({
-        version: 0,
-        routeGroups: [defineRouteGroup({ endpoints: [] })],
-      }),
-    ).toThrow("valid version number");
-  });
-
   it("throws when routeGroups is empty", () => {
-    expect(() => createRouter({ version: 1, routeGroups: [] })).toThrow(
+    expect(() => createRouter({ basePath: "api/v1", routeGroups: [] })).toThrow(
       "at least one route group",
     );
   });
@@ -72,14 +63,14 @@ describe("createRouter — config validation", () => {
 describe("createRouter — HTTP requests", () => {
   it("responds 200 on GET /api/v1/users", async () => {
     const router = createRouter({
-      version: 1,
+      basePath: "api/v1",
       routeGroups: [
         defineRouteGroup({
           endpoints: [
             defineEndpoint({
               pact: getUsersPact,
               handler: (_req, res) => {
-                res.json({ resource: { name: "user" }, meta: null });
+                res.json({ name: "user" });
               },
             }),
           ],
@@ -89,19 +80,19 @@ describe("createRouter — HTTP requests", () => {
 
     const res = await supertest(makeApp(router)).get("/api/v1/users");
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ resource: { name: "user" }, meta: null });
+    expect(res.body).toEqual({ name: "user" });
   });
 
   it("responds 404 for unregistered paths", async () => {
     const router = createRouter({
-      version: 1,
+      basePath: "api/v1",
       routeGroups: [
         defineRouteGroup({
           endpoints: [
             defineEndpoint({
               pact: getUsersPact,
               handler: (_req, res) => {
-                res.json({ resource: { name: "user" }, meta: null });
+                res.json({ name: "user" });
               },
             }),
           ],
@@ -114,24 +105,21 @@ describe("createRouter — HTTP requests", () => {
   });
 
   it("mounts routes under a custom prefix", async () => {
-    const router = createRouter(
-      {
-        version: 3,
-        routeGroups: [
-          defineRouteGroup({
-            endpoints: [
-              defineEndpoint({
-                pact: getUsersPact,
-                handler: (_req, res) => {
-                  res.json({ resource: { name: "user" } });
-                },
-              }),
-            ],
-          }),
-        ],
-      },
-      { prefix: "rest" },
-    );
+    const router = createRouter({
+      basePath: "api/v3",
+      routeGroups: [
+        defineRouteGroup({
+          endpoints: [
+            defineEndpoint({
+              pact: getUsersPact,
+              handler: (_req, res) => {
+                res.json({ name: "user" });
+              },
+            }),
+          ],
+        }),
+      ],
+    });
     const agent = supertest(makeApp(router));
 
     await agent.get("/api/v3/users").expect(404);
@@ -140,14 +128,14 @@ describe("createRouter — HTTP requests", () => {
 
   it("returns 400 when request body fails schema validation", async () => {
     const router = createRouter({
-      version: 1,
+      basePath: "api/v1",
       routeGroups: [
         defineRouteGroup({
           endpoints: [
             defineEndpoint({
               pact: createUserPact,
               handler: (_req, res) => {
-                res.json({ resource: null });
+                res.json(null);
               },
             }),
           ],
@@ -164,7 +152,7 @@ describe("createRouter — HTTP requests", () => {
 
   it("makes parsedParams available to the handler", async () => {
     const router = createRouter({
-      version: 1,
+      basePath: "api/v1",
       routeGroups: [
         defineRouteGroup({
           endpoints: [
@@ -172,9 +160,7 @@ describe("createRouter — HTTP requests", () => {
               pact: getUserByIdPact,
               handler: (req, res) => {
                 res.json({
-                  resource: {
-                    name: "user",
-                  },
+                  name: "user",
                 });
               },
             }),
@@ -190,7 +176,7 @@ describe("createRouter — HTTP requests", () => {
 
   it("makes parsedQueries available to the handler", async () => {
     const router = createRouter({
-      version: 1,
+      basePath: "api/v1",
       routeGroups: [
         defineRouteGroup({
           endpoints: [
@@ -198,9 +184,7 @@ describe("createRouter — HTTP requests", () => {
               pact: searchUsersPact,
               handler: (req, res) => {
                 res.json({
-                  resource: {
-                    name: req.parsedQueries.q,
-                  },
+                  name: req.parsedQueries.q,
                 });
               },
             }),
@@ -221,7 +205,7 @@ describe("createRouter — HTTP requests", () => {
       userId: "u42",
     }));
     const router = createRouter({
-      version: 1,
+      basePath: "api/v1",
       routeGroups: [
         defineRouteGroup({
           endpoints: [
@@ -230,7 +214,7 @@ describe("createRouter — HTTP requests", () => {
               middlewares: [authMiddleware] as const,
               handler: (req, res) => {
                 res.json({
-                  resource: { name: "user" },
+                  name: "user",
                 });
               },
             }),
@@ -251,7 +235,7 @@ describe("createRouter — HTTP requests", () => {
       next();
     };
     const router = createRouter({
-      version: 1,
+      basePath: "api/v1",
       routeGroups: [
         defineRouteGroup({
           middlewares: [groupMiddleware],
@@ -260,7 +244,7 @@ describe("createRouter — HTTP requests", () => {
               pact: getUsersPact,
               handler: (_req, res) => {
                 calls.push("handler");
-                res.json({ resource: { name: "user" } });
+                res.json({ name: "user" });
               },
             }),
           ],
@@ -278,7 +262,7 @@ describe("createRouter — duplicate route detection", () => {
     const endpoint = defineEndpoint({ pact: getUsersPact, handler: vi.fn() });
     expect(() =>
       createRouter({
-        version: 1,
+        basePath: "api/v1",
         routeGroups: [defineRouteGroup({ endpoints: [endpoint, endpoint] })],
       }),
     ).toThrow();
@@ -288,7 +272,7 @@ describe("createRouter — duplicate route detection", () => {
     const endpoint = defineEndpoint({ pact: getUsersPact, handler: vi.fn() });
     expect(() =>
       createRouter({
-        version: 1,
+        basePath: "api/v1",
         routeGroups: [
           defineRouteGroup({ endpoints: [endpoint] }),
           defineRouteGroup({ endpoints: [endpoint] }),
@@ -300,7 +284,7 @@ describe("createRouter — duplicate route detection", () => {
   it("allows same path with different HTTP methods", () => {
     expect(() =>
       createRouter({
-        version: 1,
+        basePath: "api/v1",
         routeGroups: [
           defineRouteGroup({
             endpoints: [

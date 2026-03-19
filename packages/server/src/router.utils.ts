@@ -1,6 +1,12 @@
 import { exhaustiveGuard, type HttpMethod } from "@routepact/core";
 import express, { type RequestHandler, type Router } from "express";
-import type { AnyRouteEndpoint, RouteGroup, RouterConfig } from "./types.js";
+import type {
+  AnyRouteEndpoint,
+  BaseRequest,
+  RouteGroup,
+  RouterConfig,
+  RouterOptions,
+} from "./types.js";
 import {
   createParamsValidationMiddleware,
   createQueryValidationMiddleware,
@@ -8,11 +14,11 @@ import {
   createResponseValidationMiddleware,
 } from "./validation.js";
 
-type Logger = Pick<Console, "error">;
-
 function validateRouteConfig(config: RouterConfig): void {
-  if (!config.version || config.version < 1) {
-    throw new Error("Router configuration must have a valid version number");
+  if (!config.basePath || !config.basePath.startsWith("/")) {
+    throw new Error(
+      "Router configuration must have a basePath starting with '/'",
+    );
   }
 
   if (!config.routeGroups || config.routeGroups.length === 0) {
@@ -45,6 +51,11 @@ function buildMiddlewareChain(endpoint: AnyRouteEndpoint): RequestHandler[] {
 
   if (endpoint.pact?.params) {
     middlewares.push(createParamsValidationMiddleware(endpoint.pact.params));
+  } else {
+    middlewares.push((req: BaseRequest<unknown>, _res, next) => {
+      req.parsedParams = { ...req.params };
+      next();
+    });
   }
 
   if (endpoint.pact?.query) {
@@ -55,13 +66,8 @@ function buildMiddlewareChain(endpoint: AnyRouteEndpoint): RequestHandler[] {
     middlewares.push(createRequestValidationMiddleware(endpoint.pact.request));
   }
 
-  if (endpoint.pact?.response || endpoint.pact?.meta) {
-    middlewares.push(
-      createResponseValidationMiddleware(
-        endpoint.pact.response,
-        endpoint.pact.meta,
-      ),
-    );
+  if (endpoint.pact?.response) {
+    middlewares.push(createResponseValidationMiddleware(endpoint.pact.response));
   }
 
   return middlewares;
@@ -147,23 +153,20 @@ function processRouteGroup(
 /**
  * Sets up API routes based on the provided configuration.
  *
- * @param config - Router configuration containing version and route groups
- * @param options - Optional configuration: URL prefix (default: "api") and logger (default: console)
- * @returns Express router with all configured routes mounted at `/<prefix>/v<version>`
+ * @param config - Router configuration containing basePath and route groups
+ * @param options - Optional configuration: logger (default: console)
+ * @returns Express router with all configured routes mounted at `config.basePath`
  */
 export function createRouter(
   config: RouterConfig,
-  options: {
-    prefix?: string;
-    logger?: Logger;
-  } = {},
+  options: RouterOptions = {},
 ): express.Router {
-  const { prefix = "api", logger = console } = options;
+  const { logger = console } = options;
 
   validateRouteConfig(config);
 
   const apiRouter = express.Router();
-  const versionPath = `/${prefix}/v${config.version}`;
+  const versionPath = config.basePath;
   const versionRouter = express.Router();
 
   const registeredRoutes = new Set<string>();
