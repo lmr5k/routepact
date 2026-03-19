@@ -2,7 +2,7 @@ import { exhaustiveGuard, type HttpMethod } from "@routepact/core";
 import express, { type RequestHandler, type Router } from "express";
 import type {
   AnyRouteEndpoint,
-  BaseRequest,
+  AnyServerRequest,
   RouteGroup,
   RouterConfig,
   RouterOptions,
@@ -52,7 +52,7 @@ function buildMiddlewareChain(endpoint: AnyRouteEndpoint): RequestHandler[] {
   if (endpoint.pact?.params) {
     middlewares.push(createParamsValidationMiddleware(endpoint.pact.params));
   } else {
-    middlewares.push((req: BaseRequest<unknown>, _res, next) => {
+    middlewares.push((req: AnyServerRequest, _res, next) => {
       req.parsedParams = { ...req.params };
       next();
     });
@@ -67,7 +67,9 @@ function buildMiddlewareChain(endpoint: AnyRouteEndpoint): RequestHandler[] {
   }
 
   if (endpoint.pact?.response) {
-    middlewares.push(createResponseValidationMiddleware(endpoint.pact.response));
+    middlewares.push(
+      createResponseValidationMiddleware(endpoint.pact.response),
+    );
   }
 
   return middlewares;

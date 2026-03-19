@@ -1,11 +1,11 @@
 import type { NextFunction, Request, Response } from "express";
 import z from "zod/v4";
 import { RequestValidationError, ResponseValidationError } from "./errors.js";
-import type { BackendApiResponse, BaseRequest } from "./types.js";
+import type { AnyServerRequest, PactServerResponse } from "./types.js";
 
 export function createRequestValidationMiddleware(schema: z.ZodType) {
   return async (
-    req: BaseRequest<unknown>,
+    req: AnyServerRequest,
     _res: Response,
     next: NextFunction,
   ): Promise<void> => {
@@ -26,7 +26,7 @@ export function createParamsValidationMiddleware(
   schema: z.ZodType<Record<string, unknown>>,
 ) {
   return async (
-    req: BaseRequest<unknown>,
+    req: AnyServerRequest,
     _res: Response,
     next: NextFunction,
   ): Promise<void> => {
@@ -47,7 +47,7 @@ export function createQueryValidationMiddleware(
   schema: z.ZodType<Record<string, unknown>>,
 ) {
   return async (
-    req: BaseRequest<unknown>,
+    req: AnyServerRequest,
     _res: Response,
     next: NextFunction,
   ): Promise<void> => {
@@ -68,7 +68,7 @@ export function createResponseValidationMiddleware(schema?: z.ZodType) {
   return async (
     _req: Request,
     // biome-ignore lint/suspicious/noExplicitAny: response type not known
-    res: BackendApiResponse<any>,
+    res: PactServerResponse<any>,
     next: NextFunction,
   ): Promise<void> => {
     const originalJson = res.json;

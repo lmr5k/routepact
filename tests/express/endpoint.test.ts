@@ -3,7 +3,7 @@ import {
   createEndpointMiddleware,
   defineEndpoint,
   defineRouteGroup,
-} from "@routepact/server";
+} from "@routepact/express";
 import { describe, expect, it, vi } from "vitest";
 import z from "zod/v4";
 

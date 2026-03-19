@@ -1,11 +1,11 @@
 import type z from "zod/v4";
 
-// ─── Primitives ───────────────────────────────────────────────────────────────
+//  Primitives
 
 export type HttpMethod = "get" | "post" | "patch" | "put" | "delete";
 export type QueryParam = Record<string, string | number | boolean | undefined>;
 
-// ─── Pact definition ──────────────────────────────────────────────────────────
+//  Pact definition
 
 export type AnyRouteValidation = {
   response?: z.ZodType<unknown>;
@@ -25,7 +25,7 @@ export type RoutePact<
 
 export type AnyRoutePact = RoutePact<string, HttpMethod, AnyRouteValidation>;
 
-// ─── Path parameter extraction ────────────────────────────────────────────────
+//  Path parameter extraction
 
 export type ExtractParams<T extends string> =
   T extends `${string}/:${infer Param}/${infer Rest}`
@@ -38,22 +38,26 @@ export type ExpectedParams<T extends string> = {
   [Key in ExtractParams<T>]: string;
 };
 
-// ─── Route options (params / payload / queries) ───────────────────────────────
+//  Route options (params / payload / queries)
 
 // biome-ignore lint/complexity/noBannedTypes: needed to find the required keys
-type RequiredKeys<T> = { [K in keyof T]-?: {} extends Pick<T, K> ? never : K }[keyof T];
+type RequiredKeys<T> = {
+  [K in keyof T]-?: {} extends Pick<T, K> ? never : K;
+}[keyof T];
 type RequiredOnly<T> = Pick<T, RequiredKeys<T>>;
 
-type HasParams<TPath extends string> = [ExtractParams<TPath>] extends [never]
+export type HasParams<TPath extends string> = [ExtractParams<TPath>] extends [
+  never,
+]
   ? false
   : true;
 
-type ParamsOption<TPath extends string> =
+export type ParamsOption<TPath extends string> =
   HasParams<TPath> extends true
     ? { params: ExpectedParams<TPath> }
     : { params?: never };
 
-type PayloadOption<TPact extends AnyRoutePact> = TPact["method"] extends
+export type PayloadOption<TPact extends AnyRoutePact> = TPact["method"] extends
   | "post"
   | "patch"
   | "put"
@@ -80,9 +84,10 @@ export type RouteOptionsRequired<TPact extends AnyRoutePact> =
   // biome-ignore lint/complexity/noBannedTypes: do we have any required types
   {} extends RouteOptions<TPact> ? false : true;
 
-// ─── Inferred response type ───────────────────────────────────────────────────
+//  Inferred response type
 
-export type PactResponse<TPact extends AnyRoutePact> =
-  TPact extends { response: z.ZodType<unknown> }
-    ? z.infer<TPact["response"]>
-    : undefined;
+export type PactResponse<TPact extends AnyRoutePact> = TPact extends {
+  response: z.ZodType<unknown>;
+}
+  ? z.infer<TPact["response"]>
+  : undefined;

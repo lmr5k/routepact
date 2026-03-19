@@ -1,6 +1,6 @@
 {
-  "name": "@routepact/server",
-  "version": "0.1.4",
+  "name": "@routepact/express",
+  "version": "0.1.6",
   "description": "Express adapter for type-safe route pacts — endpoint builders, request/response validation middleware, and router setup",
   "type": "module",
   "repository": "gitlab:mr5k/routepact",
@@ -21,7 +21,7 @@
     "dev": "tsc -b --watch"
   },
   "dependencies": {
-    "@routepact/core": "^0.1.4"
+    "@routepact/core": "^0.1.5"
   },
   "publishConfig": {
     "access": "public"
