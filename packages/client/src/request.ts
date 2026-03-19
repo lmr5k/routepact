@@ -1,13 +1,14 @@
 import {
+  type AnyRoutePact,
   buildEndpoint,
   exhaustiveGuard,
   type PactResponse,
   type RouteOptions,
   type RouteOptionsRequired,
-  type RoutePact,
 } from "@routepact/core";
-import type { KyInstance, ResponsePromise } from "ky";
+import type { Hooks, KyInstance, KyResponse } from "ky";
 import type z from "zod/v4";
+import { ClientValidationError } from "./errors.js";
 
 /**
  * Creates a type-safe request function bound to a ky instance and base URL.
@@ -20,63 +21,76 @@ import type z from "zod/v4";
  * const result = await request(UserPacts.getById, { params: { id: "123" } });
  */
 export function createRequest(apiInstance: KyInstance, baseUrl: string) {
-  return async <TPact extends RoutePact>(
+  return async <TPact extends AnyRoutePact>(
     pact: TPact,
     ...[options]: RouteOptionsRequired<TPact> extends true
-      ? [options: RouteOptions<TPact>]
-      : [options?: RouteOptions<TPact>]
+      ? [options: RouteOptions<TPact> & { hooks?: Hooks }]
+      : [options?: RouteOptions<TPact> & { hooks?: Hooks }]
   ): Promise<PactResponse<TPact>> => {
     const endpoint = `${baseUrl}${buildEndpoint(pact, options)}`;
 
-    const responseSchema = pact.validation.response;
-    const responseMetaSchema = pact.validation.meta;
+    if (pact.request && options?.payload !== undefined) {
+      pact.request.parse(options.payload);
+    }
 
-    let response: ResponsePromise<unknown>;
+    const responseSchema = pact.response;
+    const responseMetaSchema = pact.meta;
+    const kyOptions = { hooks: options?.hooks };
+
+    let httpResponse: KyResponse;
     switch (pact.method) {
       case "get":
-        response = apiInstance.get(endpoint);
+        httpResponse = await apiInstance.get(endpoint, kyOptions);
         break;
       case "post":
-        response = apiInstance.post(endpoint, {
+        httpResponse = await apiInstance.post(endpoint, {
+          ...kyOptions,
           json: { resource: options?.payload ?? {} },
         });
         break;
       case "patch":
-        response = apiInstance.patch(endpoint, {
+        httpResponse = await apiInstance.patch(endpoint, {
+          ...kyOptions,
           json: { resource: options?.payload ?? {} },
         });
         break;
       case "put":
-        response = apiInstance.put(endpoint, {
+        httpResponse = await apiInstance.put(endpoint, {
+          ...kyOptions,
           json: { resource: options?.payload ?? {} },
         });
         break;
       case "delete":
-        response = apiInstance.delete(endpoint);
+        httpResponse = await apiInstance.delete(endpoint, kyOptions);
         break;
       default:
         exhaustiveGuard(pact.method);
     }
 
-    const data = await response.json<{ resource?: unknown; meta?: unknown }>();
+    if (!httpResponse.ok) {
+      throw new Error(
+        `HTTP error ${httpResponse.status}: ${httpResponse.statusText}`,
+      );
+    }
+
+    const data = await httpResponse.json<{
+      resource?: unknown;
+      meta?: unknown;
+    }>();
 
     if (data.resource && responseSchema) {
       const dataParseResult = responseSchema.safeParse(data.resource);
       if (!dataParseResult.success) {
-        throw new Error("resource validation failed", {
-          cause: dataParseResult.error,
-        });
+        throw new ClientValidationError("resource", dataParseResult.error);
       }
 
-      let meta: z.infer<TPact["validation"]["meta"]> | undefined;
+      let meta: z.infer<TPact["meta"]> | undefined;
       if (responseMetaSchema && data.meta) {
         const metaParseResult = responseMetaSchema.safeParse(data.meta);
         if (!metaParseResult.success) {
-          throw new Error("meta validation failed", {
-            cause: metaParseResult.error,
-          });
+          throw new ClientValidationError("meta", metaParseResult.error);
         }
-        meta = metaParseResult.data as z.infer<TPact["validation"]["meta"]>;
+        meta = metaParseResult.data as z.infer<TPact["meta"]>;
       }
 
       return {

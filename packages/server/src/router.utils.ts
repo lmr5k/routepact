@@ -1,17 +1,14 @@
 import { exhaustiveGuard, type HttpMethod } from "@routepact/core";
 import express, { type RequestHandler, type Router } from "express";
-import type { RouteGroup, UnspecifiedRouteEndpoint } from "./endpoint.js";
+import type { AnyRouteEndpoint, RouteGroup, RouterConfig } from "./types.js";
 import {
+  createParamsValidationMiddleware,
+  createQueryValidationMiddleware,
   createRequestValidationMiddleware,
   createResponseValidationMiddleware,
 } from "./validation.js";
 
 type Logger = Pick<Console, "error">;
-
-export interface RouterConfig {
-  version: number;
-  routeGroups: RouteGroup[];
-}
 
 function validateRouteConfig(config: RouterConfig): void {
   if (!config.version || config.version < 1) {
@@ -35,9 +32,7 @@ function isEndpointMiddleware(
   );
 }
 
-function buildMiddlewareChain(
-  endpoint: UnspecifiedRouteEndpoint,
-): RequestHandler[] {
+function buildMiddlewareChain(endpoint: AnyRouteEndpoint): RequestHandler[] {
   const middlewares: RequestHandler[] = [];
 
   for (const middleware of endpoint.middlewares ?? []) {
@@ -48,17 +43,23 @@ function buildMiddlewareChain(
     }
   }
 
-  if (endpoint.pact.validation?.request) {
-    middlewares.push(
-      createRequestValidationMiddleware(endpoint.pact.validation.request),
-    );
+  if (endpoint.pact?.params) {
+    middlewares.push(createParamsValidationMiddleware(endpoint.pact.params));
   }
 
-  if (endpoint.pact.validation?.response || endpoint.pact.validation?.meta) {
+  if (endpoint.pact?.query) {
+    middlewares.push(createQueryValidationMiddleware(endpoint.pact.query));
+  }
+
+  if (endpoint.pact?.request) {
+    middlewares.push(createRequestValidationMiddleware(endpoint.pact.request));
+  }
+
+  if (endpoint.pact?.response || endpoint.pact?.meta) {
     middlewares.push(
       createResponseValidationMiddleware(
-        endpoint.pact.validation.response,
-        endpoint.pact.validation.meta,
+        endpoint.pact.response,
+        endpoint.pact.meta,
       ),
     );
   }
@@ -95,7 +96,7 @@ function registerHttpMethod(
 }
 
 function processEndpoint(
-  endpoint: UnspecifiedRouteEndpoint,
+  endpoint: AnyRouteEndpoint,
   router: Router,
   registeredRoutes: Set<string>,
   groupMiddlewares: RequestHandler[] = [],

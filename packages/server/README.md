@@ -215,7 +215,6 @@ app.use((err, req, res, next) => {
 | `ResponseValidationError`                              | Extends `ValidationError` — thrown on bad response body (status 500)      |
 | `BaseRequest<T>`                                       | Express `Request` with typed `body.resource`                              |
 | `BackendApiResponse<TRes, TMeta>`                      | Express `Response` with typed `json()`                                    |
-| `BaseContext<TReq, TRes, TMeta>`                       | Convenience type bundling `req`, `res`, `next`                            |
 | `EndpointMiddleware<TAdds>`                            | A middleware that augments `req` with `TAdds`                             |
 | `RouteEndpoint<TPact, TMiddlewares>`                   | Full endpoint type including handler and middlewares                      |
 | `RouteGroup`                                           | A group of endpoints with optional shared middleware                      |
