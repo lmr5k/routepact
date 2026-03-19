@@ -29,7 +29,7 @@ export function defineEndpoint<
  * Defines a type-safe route group with endpoints and optional middlewares
  *
  * @example
- * const userRouteGroup = createRouteGroup({
+ * const userRouteGroup = defineRouteGroup({
  *  description: "User management routes",
  *  middlewares: [] as const,
  *  endpoints: [

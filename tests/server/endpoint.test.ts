@@ -65,7 +65,7 @@ describe("createEndpoint", () => {
   });
 });
 
-describe("createRouteGroup", () => {
+describe("defineRouteGroup", () => {
   it("returns the group object as-is", () => {
     const group = { description: "User routes", endpoints: [] };
     expect(defineRouteGroup(group)).toBe(group);

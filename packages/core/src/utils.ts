@@ -44,14 +44,12 @@ export function buildEndpoint<TPact extends AnyRoutePact>(
  * Defines a type-safe route pact
  *
  * @example
- * const getUser = createRoutePact({
+ * const getUser = definePact({
  *    path: "/users/:id",
  *    method: "get",
- *    validation: {
- *      response: z.object({ id: z.string(), name: z.string() }),
- *      params: z.object({ param: z.string() }),
- *      query: z.object({ query: z.string() }),
- *    },
+ *    response: z.object({ id: z.string(), name: z.string() }),
+ *    params: z.object({ param: z.string() }),
+ *    query: z.object({ query: z.string() }),
  * });
  */
 export function definePact<
