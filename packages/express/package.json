@@ -1,6 +1,6 @@
 {
   "name": "@routepact/express",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "description": "Express adapter for type-safe route pacts — endpoint builders, request/response validation middleware, and router setup",
   "type": "module",
   "repository": "gitlab:mr5k/routepact",
