@@ -14,7 +14,7 @@ function makeNext() {
 describe("createRequestValidationMiddleware", () => {
   it("passes valid resource through and calls next()", async () => {
     const middleware = createRequestValidationMiddleware(schema);
-    const req = { body: { name: "Alice" } };
+    const req = { body: { name: "Alice" }, _routepact: { body: {} } };
     const next = makeNext();
 
     await middleware(req as never, {} as never, next);
@@ -26,17 +26,20 @@ describe("createRequestValidationMiddleware", () => {
 
   it("strips unknown fields via parse", async () => {
     const middleware = createRequestValidationMiddleware(schema);
-    const req = { body: { name: "Alice", extra: "ignored" } };
+    const req = {
+      body: { name: "Alice", extra: "ignored" },
+      _routepact: { body: {} },
+    };
     const next = makeNext();
 
     await middleware(req as never, {} as never, next);
 
-    expect(req.body).toEqual({ name: "Alice" });
+    expect(req._routepact.body).toEqual({ name: "Alice" });
   });
 
   it("calls next(RequestValidationError) when resource fails schema", async () => {
     const middleware = createRequestValidationMiddleware(schema);
-    const req = { body: { name: 42 } };
+    const req = { body: { name: 42 }, _routepact: { body: {} } };
     const next = makeNext();
 
     await middleware(req as never, {} as never, next);
@@ -63,7 +66,7 @@ describe("createRequestValidationMiddleware", () => {
       },
     } as unknown as z.ZodType;
     const middleware = createRequestValidationMiddleware(badSchema);
-    const req = { body: {} };
+    const req = { body: {}, _routepact: { body: {} } };
     const next = makeNext();
 
     await middleware(req as never, {} as never, next);

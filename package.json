@@ -8,12 +8,12 @@
     "test": "vitest run",
     "build": "npm run build --workspaces",
     "build:core": "npm -w @routepact/core run build",
-    "build:server": "npm -w @routepact/express run build",
+    "build:express": "npm -w @routepact/express run build",
     "build:client": "npm -w @routepact/client run build",
     "patch:core": "npm -w @routepact/core version patch",
-    "patch:server": "npm -w @routepact/express version patch",
+    "patch:express": "npm -w @routepact/express version patch",
     "patch:client": "npm -w @routepact/client version patch",
-    "patch:all": "npm run patch:core && npm run patch:client && npm run patch:server",
+    "patch:all": "npm run patch:core && npm run patch:client && npm run patch:express",
     "publish:all": "npm -w @routepact/core run build && npm -w @routepact/core publish && npm -w @routepact/express run build && npm -w @routepact/express publish && npm -w @routepact/client run build && npm -w @routepact/client publish"
   },
   "devDependencies": {

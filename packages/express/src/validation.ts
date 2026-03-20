@@ -1,37 +1,17 @@
 import type { NextFunction, Request, Response } from "express";
 import z from "zod/v4";
 import { RequestValidationError, ResponseValidationError } from "./errors.js";
-import type { AnyServerRequest, PactServerResponse } from "./types.js";
+import type { RoutePactRequest } from "./types.js";
 
 export function createRequestValidationMiddleware(schema: z.ZodType) {
   return async (
-    req: AnyServerRequest,
+    req: RoutePactRequest,
     _res: Response,
     next: NextFunction,
   ): Promise<void> => {
     try {
-      req.body = schema.parse(req.body);
-      next();
-    } catch (error) {
-      if (error instanceof z.ZodError) {
-        next(new RequestValidationError(error));
-      } else {
-        next(error);
-      }
-    }
-  };
-}
-
-export function createParamsValidationMiddleware(
-  schema: z.ZodType<Record<string, unknown>>,
-) {
-  return async (
-    req: AnyServerRequest,
-    _res: Response,
-    next: NextFunction,
-  ): Promise<void> => {
-    try {
-      req.parsedParams = { ...req.params, ...schema.parse(req.params) };
+      req._routepact ??= {};
+      req._routepact.body = schema.parse(req.body);
       next();
     } catch (error) {
       if (error instanceof z.ZodError) {
@@ -47,12 +27,13 @@ export function createQueryValidationMiddleware(
   schema: z.ZodType<Record<string, unknown>>,
 ) {
   return async (
-    req: AnyServerRequest,
+    req: RoutePactRequest,
     _res: Response,
     next: NextFunction,
   ): Promise<void> => {
     try {
-      req.parsedQueries = schema.parse(req.query);
+      req._routepact ??= {};
+      req._routepact.queries = schema.parse(req.query);
       next();
     } catch (error) {
       if (error instanceof z.ZodError) {
@@ -67,8 +48,7 @@ export function createQueryValidationMiddleware(
 export function createResponseValidationMiddleware(schema?: z.ZodType) {
   return async (
     _req: Request,
-    // biome-ignore lint/suspicious/noExplicitAny: response type not known
-    res: PactServerResponse<any>,
+    res: Response,
     next: NextFunction,
   ): Promise<void> => {
     const originalJson = res.json;

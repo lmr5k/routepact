@@ -2,52 +2,39 @@ import type { AnyRoutePact, ExpectedParams, HasParams } from "@routepact/core";
 import type { NextFunction, Request, RequestHandler, Response } from "express";
 import type z from "zod/v4";
 
-export interface AnyServerRequest<TBody = unknown> extends Request {
-  body: TBody;
-  parsedParams?: Record<string, unknown>;
-  parsedQueries?: Record<string, unknown>;
+// --- Internal request type (carries the _routepact namespace) ----------------
+
+export interface RoutePactRequest extends Request {
+  /**
+   * Internal namespace used by routepact to pass typed data (body, params,
+   * queries, middleware additions) between middleware and the route handler
+   * without polluting the root Express request object.
+   */
+  _routepact?: Record<string, unknown>;
 }
 
-type PactParamsField<TPact extends AnyRoutePact> =
-  TPact["params"] extends z.ZodType<infer TParams>
-    ? {
-        parsedParams: Omit<ExpectedParams<TPact["path"]>, keyof TParams> &
-          TParams;
-      }
-    : HasParams<TPact["path"]> extends true
-      ? { parsedParams: ExpectedParams<TPact["path"]> }
-      : { parsedParams?: never };
+// --- Typed response -----------------------------------------------------------
 
-type PactQueriesField<TPact extends AnyRoutePact> =
-  TPact["query"] extends z.ZodType<infer TQuery>
-    ? { parsedQueries: TQuery }
-    : { parsedQueries?: never };
-
-export type PactServerRequest<TPact extends AnyRoutePact> = Omit<
-  AnyServerRequest<
-    TPact["request"] extends z.ZodType<unknown>
-      ? z.infer<TPact["request"]>
-      : null
-  >,
-  "parsedParams" | "parsedQueries"
-> &
-  PactParamsField<TPact> &
-  PactQueriesField<TPact>;
-
-export interface AnyServerResponse<TBody = unknown> extends Response {
+export interface TypedResponse<TBody> extends Response {
   json: (body: TBody) => this;
 }
 
-export type PactServerResponse<TPact extends AnyRoutePact> = AnyServerResponse<
+export type PactServerResponse<TPact extends AnyRoutePact> = TypedResponse<
   TPact extends { response: z.ZodType<unknown> }
     ? z.infer<TPact["response"]>
-    : null
+    : unknown
 >;
+
+export type EndpointMiddlewareRequestHandler = (
+  req: RoutePactRequest,
+  res: Response,
+  next: NextFunction,
+) => Promise<void> | void;
 
 export interface EndpointMiddleware<TAdds extends object = object> {
   _type: "endpoint";
   _adds?: TAdds;
-  handler: RequestHandler;
+  handler: EndpointMiddlewareRequestHandler;
 }
 
 export type MergeMiddlewares<T extends readonly EndpointMiddleware<object>[]> =
@@ -62,10 +49,59 @@ export type MergeMiddlewares<T extends readonly EndpointMiddleware<object>[]> =
       {};
 
 export type EndpointMiddlewareHandler<TAdds extends object> = (
-  req: AnyServerRequest,
-  res: AnyServerResponse,
+  req: RoutePactRequest,
+  res: Response,
   next: NextFunction,
 ) => Promise<TAdds | undefined> | TAdds | undefined;
+
+// --- Handler context ----------------------------------------------------------
+
+type PactBody<TPact extends AnyRoutePact> =
+  TPact["request"] extends z.ZodType<unknown>
+    ? z.infer<TPact["request"]>
+    : null;
+
+type PactParams<TPact extends AnyRoutePact> =
+  HasParams<TPact["path"]> extends true
+    ? ExpectedParams<TPact["path"]>
+    : // biome-ignore lint/complexity/noBannedTypes: empty object when no params
+      {};
+
+type PactQueries<TPact extends AnyRoutePact> =
+  TPact["query"] extends z.ZodType<infer TQuery>
+    ? TQuery
+    : // biome-ignore lint/complexity/noBannedTypes: empty object when no queries
+      {};
+
+type PactResponseBody<TPact extends AnyRoutePact> =
+  TPact["response"] extends z.ZodType<infer TResponse> ? TResponse : unknown;
+
+/**
+ * The typed context passed to every route handler.
+ *
+ * - `body`    — parsed & validated request body (null when no request schema)
+ * - `params`  — path parameters extracted from the URL
+ * - `queries` — parsed & validated query parameters
+ * - `req`     — raw Express Request (headers, cookies, etc.)
+ * - `res`     — raw Express Response (status codes, redirects, etc.)
+ * - `next`    — Express NextFunction (pass errors, call next middleware)
+ *
+ * Any endpoint-middleware additions are merged in at the type level.
+ */
+export type PactHandlerContext<
+  TPact extends AnyRoutePact,
+  TMiddlewares extends readonly EndpointMiddleware<object>[] = [],
+> = {
+  body: PactBody<TPact>;
+  params: PactParams<TPact>;
+  queries: PactQueries<TPact>;
+} & MergeMiddlewares<TMiddlewares> & {
+    req: Request;
+    res: PactServerResponse<TPact>;
+    next: NextFunction;
+  };
+
+// --- Route endpoint -----------------------------------------------------------
 
 export type RouteEndpoint<
   TPact extends AnyRoutePact,
@@ -73,17 +109,24 @@ export type RouteEndpoint<
 > = {
   pact: TPact;
   middlewares?: TMiddlewares;
+  /**
+   * Handle the request using a typed context.
+   *
+   * Return a value to send it as JSON (validated against the pact response
+   * schema if one is defined). Return `void` / `undefined` to manage the
+   * response yourself via `ctx.res`.
+   */
   handler: (
-    req: PactServerRequest<TPact> & MergeMiddlewares<TMiddlewares>,
-    res: PactServerResponse<TPact>,
-    next: () => void,
-  ) => void | Promise<void>;
+    ctx: PactHandlerContext<TPact, TMiddlewares>,
+  ) => PactResponseBody<TPact> | void | Promise<PactResponseBody<TPact> | void>;
 };
 
 export type AnyRouteEndpoint = RouteEndpoint<
   AnyRoutePact,
   readonly EndpointMiddleware<object>[]
 >;
+
+// --- Route group / router config ---------------------------------------------
 
 export interface RouteGroup {
   description?: string;
@@ -98,8 +141,6 @@ export interface RouterConfig {
   basePath: string;
   routeGroups: RouteGroup[];
 }
-
-//  Router options
 
 export type Logger = Pick<Console, "error">;
 

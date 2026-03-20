@@ -88,7 +88,7 @@ await request(PostPacts.getById, { params: { id: "abc" } });
 await request(PostPacts.list);
 ```
 
-On the server, `req.parsedParams` is automatically populated from `req.params` and typed as `{ [key: string]: string }` based on the path string — no Zod schema needed.
+On the server, `ctx.params` is automatically populated from the URL and typed as `{ [key: string]: string }` based on the path string — no Zod schema needed.
 
 ## Query parameters
 

@@ -2,13 +2,13 @@ import { exhaustiveGuard, type HttpMethod } from "@routepact/core";
 import express, { type RequestHandler, type Router } from "express";
 import type {
   AnyRouteEndpoint,
-  AnyServerRequest,
+  EndpointMiddlewareRequestHandler,
   RouteGroup,
+  RoutePactRequest,
   RouterConfig,
   RouterOptions,
 } from "./types.js";
 import {
-  createParamsValidationMiddleware,
   createQueryValidationMiddleware,
   createRequestValidationMiddleware,
   createResponseValidationMiddleware,
@@ -49,14 +49,11 @@ function buildMiddlewareChain(endpoint: AnyRouteEndpoint): RequestHandler[] {
     }
   }
 
-  if (endpoint.pact?.params) {
-    middlewares.push(createParamsValidationMiddleware(endpoint.pact.params));
-  } else {
-    middlewares.push((req: AnyServerRequest, _res, next) => {
-      req.parsedParams = { ...req.params };
-      next();
-    });
-  }
+  middlewares.push((req: RoutePactRequest, _res, next) => {
+    req._routepact ??= {};
+    req._routepact.params = { ...req.params };
+    next();
+  });
 
   if (endpoint.pact?.query) {
     middlewares.push(createQueryValidationMiddleware(endpoint.pact.query));
@@ -73,6 +70,36 @@ function buildMiddlewareChain(endpoint: AnyRouteEndpoint): RequestHandler[] {
   }
 
   return middlewares;
+}
+
+function wrapHandler(
+  endpoint: AnyRouteEndpoint,
+): EndpointMiddlewareRequestHandler {
+  return async (req, res, next) => {
+    try {
+      const { body, params, queries, ...additions } = req._routepact ?? {};
+
+      const ctx = {
+        ...additions,
+        // body: prefer _routepact.body (schema-validated), fall back to raw req.body
+        body: "body" in (req._routepact ?? {}) ? body : req.body,
+        params: params ?? {},
+        queries: queries ?? {},
+        req,
+        res,
+        next,
+      };
+
+      // biome-ignore lint/suspicious/noExplicitAny: ctx type is built dynamically
+      const result = await (endpoint.handler as (ctx: any) => any)(ctx);
+
+      if (result !== undefined && !res.headersSent) {
+        res.json(result);
+      }
+    } catch (error) {
+      next(error);
+    }
+  };
 }
 
 function registerHttpMethod(
@@ -127,7 +154,13 @@ function processEndpoint(
   ];
 
   try {
-    registerHttpMethod(router, path, method, middlewareChain, endpoint.handler);
+    registerHttpMethod(
+      router,
+      path,
+      method,
+      middlewareChain,
+      wrapHandler(endpoint),
+    );
   } catch (error) {
     throw new Error(
       `Failed to register endpoint [${method.toUpperCase()}] ${path}`,

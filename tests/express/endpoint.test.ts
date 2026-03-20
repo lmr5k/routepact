@@ -101,12 +101,12 @@ describe("createEndpointMiddleware", () => {
 
   it("merges returned additions onto req", async () => {
     const middleware = createEndpointMiddleware(() => ({ userId: "abc" }));
-    const req = { body: {} } as never & { userId?: string };
+    const req = { body: {} } as any & { _routepact: { userId?: string } };
     const next = makeNext();
 
     await middleware.handler(req, {} as never, next);
 
-    expect((req as { userId: string }).userId).toBe("abc");
+    expect(req._routepact.userId).toBe("abc");
     expect(next).toHaveBeenCalledWith();
   });
 
@@ -114,12 +114,12 @@ describe("createEndpointMiddleware", () => {
     const middleware = createEndpointMiddleware(async () => ({
       role: "admin",
     }));
-    const req = { body: {} } as never;
+    const req = { body: {}, _routepact: {} } as any;
     const next = makeNext();
 
     await middleware.handler(req, {} as never, next);
 
-    expect((req as { role: string }).role).toBe("admin");
+    expect(req._routepact.role).toBe("admin");
     expect(next).toHaveBeenCalledWith();
   });
 
@@ -173,12 +173,16 @@ describe("createEndpointMiddleware", () => {
       tenantId: "t1",
       role: "admin",
     }));
-    const req = { body: {} } as never;
+    const req = { body: {}, _routepact: {} } as any;
     const next = makeNext();
 
     await middleware.handler(req, {} as never, next);
 
-    expect(req).toMatchObject({ userId: "u1", tenantId: "t1", role: "admin" });
+    expect(req._routepact).toMatchObject({
+      userId: "u1",
+      tenantId: "t1",
+      role: "admin",
+    });
     expect(next).toHaveBeenCalledWith();
   });
 });

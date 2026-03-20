@@ -11,7 +11,7 @@ import { describe, expect, it, vi } from "vitest";
 import z from "zod/v4";
 
 const getUsersPact = definePact({
-  path: "/users",
+  path: "/users/:id",
   method: "get",
   response: z.object({ name: z.string() }),
 });
@@ -24,6 +24,7 @@ const getUserByIdPact = definePact({
   path: "/users/:id",
   method: "get",
   response: z.object({ name: z.string() }),
+  query: z.object({ test: z.string().optional() }),
 });
 const searchUsersPact = definePact({
   path: "/users/search",
@@ -60,7 +61,7 @@ describe("createRouter — config validation", () => {
 });
 
 describe("createRouter — HTTP requests", () => {
-  it("responds 200 on GET /api/v1/users", async () => {
+  it("responds 200 on GET /api/v1/users/:id", async () => {
     const router = createRouter({
       basePath: "/api/v1",
       routeGroups: [
@@ -68,16 +69,14 @@ describe("createRouter — HTTP requests", () => {
           endpoints: [
             defineEndpoint({
               pact: getUsersPact,
-              handler: (_req, res) => {
-                res.json({ name: "user" });
-              },
+              handler: () => ({ name: "user" }),
             }),
           ],
         }),
       ],
     });
 
-    const res = await supertest(makeApp(router)).get("/api/v1/users");
+    const res = await supertest(makeApp(router)).get("/api/v1/users/1");
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ name: "user" });
   });
@@ -90,16 +89,16 @@ describe("createRouter — HTTP requests", () => {
           endpoints: [
             defineEndpoint({
               pact: getUsersPact,
-              handler: (_req, res) => {
-                res.json({ name: "user" });
-              },
+              handler: () => ({ name: "user" }),
             }),
           ],
         }),
       ],
     });
 
-    const res = await supertest(makeApp(router)).get("/api/v1/unknown");
+    const res = await supertest(makeApp(router)).get(
+      "/api/v1/unknown/path/extra",
+    );
     expect(res.status).toBe(404);
   });
 
@@ -111,7 +110,7 @@ describe("createRouter — HTTP requests", () => {
           endpoints: [
             defineEndpoint({
               pact: createUserPact,
-              handler: (_req, res) => {
+              handler: ({ res }) => {
                 res.json(null);
               },
             }),
@@ -127,7 +126,7 @@ describe("createRouter — HTTP requests", () => {
     expect(res.status).toBe(400);
   });
 
-  it("makes parsedParams available to the handler", async () => {
+  it("makes params available to the handler", async () => {
     const router = createRouter({
       basePath: "/api/v1",
       routeGroups: [
@@ -135,11 +134,7 @@ describe("createRouter — HTTP requests", () => {
           endpoints: [
             defineEndpoint({
               pact: getUserByIdPact,
-              handler: (req, res) => {
-                res.json({
-                  name: req.parsedParams.id,
-                });
-              },
+              handler: ({ params }) => ({ name: params.id }),
             }),
           ],
         }),
@@ -151,7 +146,7 @@ describe("createRouter — HTTP requests", () => {
     expect(res.body.name).toBe("42");
   });
 
-  it("makes parsedQueries available to the handler", async () => {
+  it("makes queries available to the handler", async () => {
     const router = createRouter({
       basePath: "/api/v1",
       routeGroups: [
@@ -159,11 +154,7 @@ describe("createRouter — HTTP requests", () => {
           endpoints: [
             defineEndpoint({
               pact: searchUsersPact,
-              handler: (req, res) => {
-                res.json({
-                  name: req.parsedQueries.q,
-                });
-              },
+              handler: ({ queries }) => ({ name: queries.q }),
             }),
           ],
         }),
@@ -175,6 +166,28 @@ describe("createRouter — HTTP requests", () => {
     );
     expect(res.status).toBe(200);
     expect(res.body.name).toBe("alice");
+  });
+
+  it("sends response via ctx.res when handler returns void", async () => {
+    const router = createRouter({
+      basePath: "/api/v1",
+      routeGroups: [
+        defineRouteGroup({
+          endpoints: [
+            defineEndpoint({
+              pact: getUsersPact,
+              handler: ({ res }) => {
+                res.status(201).json({ name: "created" });
+              },
+            }),
+          ],
+        }),
+      ],
+    });
+
+    const res = await supertest(makeApp(router)).get("/api/v1/users/1");
+    expect(res.status).toBe(201);
+    expect(res.body).toEqual({ name: "created" });
   });
 
   it("runs endpoint middleware and exposes additions to the handler", async () => {
@@ -189,18 +202,14 @@ describe("createRouter — HTTP requests", () => {
             defineEndpoint({
               pact: getUsersPact,
               middlewares: [authMiddleware] as const,
-              handler: (req, res) => {
-                res.json({
-                  name: req.userId,
-                });
-              },
+              handler: (ctx) => ({ name: ctx.userId }),
             }),
           ],
         }),
       ],
     });
 
-    const res = await supertest(makeApp(router)).get("/api/v1/users");
+    const res = await supertest(makeApp(router)).get("/api/v1/users/1");
     expect(res.status).toBe(200);
     expect(res.body.name).toBe("u42");
   });
@@ -219,9 +228,9 @@ describe("createRouter — HTTP requests", () => {
           endpoints: [
             defineEndpoint({
               pact: getUsersPact,
-              handler: (_req, res) => {
+              handler: () => {
                 calls.push("handler");
-                res.json({ name: "user" });
+                return { name: "user" };
               },
             }),
           ],
@@ -229,7 +238,7 @@ describe("createRouter — HTTP requests", () => {
       ],
     });
 
-    await supertest(makeApp(router)).get("/api/v1/users");
+    await supertest(makeApp(router)).get("/api/v1/users/1");
     expect(calls).toEqual(["group", "handler"]);
   });
 });
