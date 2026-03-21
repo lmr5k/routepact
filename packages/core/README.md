@@ -1,6 +1,6 @@
 # @routepact/core
 
-Shared types and utilities for defining type-safe route pacts. This package is the contract between your server and client — import it in shared code that both sides depend on.
+Shared types and utilities for defining type-safe route pacts. This package is the contract between your server and client - import it in shared code that both sides depend on.
 
 ## Installation
 
@@ -77,7 +77,7 @@ export const PostPacts = {
 | ---------- | ------------------------------- | ----------------------------------------------------------------- |
 | `request`  | Only for `post`, `patch`, `put` | Zod schema for `req.body` on the server                           |
 | `response` | Optional                        | Zod schema for the full response body sent via `res.json(...)`    |
-| `query`    | Optional                        | Zod schema for query parameters — typed on both server and client |
+| `query`    | Optional                        | Zod schema for query parameters - typed on both server and client |
 
 ## Path parameters
 
@@ -91,7 +91,7 @@ await request(PostPacts.getById, { params: { id: "abc" } });
 await request(PostPacts.list);
 ```
 
-On the server, `ctx.params` is automatically populated from the URL and typed as `{ [key: string]: string }` based on the path string — no Zod schema needed.
+On the server, `ctx.params` is automatically populated from the URL and typed as `{ [key: string]: string }` based on the path string - no Zod schema needed.
 
 ## Query parameters
 
@@ -110,15 +110,20 @@ await request(list, { query: { sort: "createdAt" } });
 
 ## Type reference
 
-| Type                          | Description                                                                                   |
-| ----------------------------- | --------------------------------------------------------------------------------------------- |
-| `RoutePact`                   | Generic type for a single pact definition                                                     |
-| `AnyRoutePact`                | Widened pact type — used internally and in package integrations                               |
-| `AnyRouteValidation`          | The set of optional Zod schemas that can be attached to a pact                                |
-| `HttpMethod`                  | `"get" \| "post" \| "patch" \| "put" \| "delete"`                                             |
-| `RouteOptions<TPact>`         | Inferred call-site options (params, payload, query) for a pact                                |
-| `RouteOptionsRequired<TPact>` | `true` if options are required (pact has params or a request schema)                          |
-| `QueryOption<TPact>`          | Inferred `query` option — required if the query schema has required fields                    |
-| `PactResponse<TPact>`         | Inferred return type when calling a pact from the client — `z.infer<response>` or `undefined` |
-| `ExtractParams<TPath>`        | Extracts parameter names from a path string                                                   |
-| `ExpectedParams<TPath>`       | Maps extracted param names to `string` values                                                 |
+| Type                          | Description                                                                                       |
+| ----------------------------- | ------------------------------------------------------------------------------------------------- |
+| `RoutePact`                   | Generic type for a single pact definition                                                         |
+| `AnyRoutePact`                | Widened pact type - used internally and in package integrations                                   |
+| `AnyRouteValidation`          | The set of optional Zod schemas that can be attached to a pact                                    |
+| `HttpMethod`                  | `"get" \| "post" \| "patch" \| "put" \| "delete"`                                                 |
+| `RouteOptions<TPact>`         | Inferred call-site options (params, payload, query) for a pact                                    |
+| `RouteOptionsRequired<TPact>` | `true` if options are required (pact has params or a request schema)                              |
+| `QueryOption<TPact>`          | Inferred `query` option - required if the query schema has required fields                        |
+| `PactRequest<TPact>`          | Inferred output type of the request body - `never` if the pact has no `request` schema            |
+| `PactInputRequest<TPact>`     | Inferred input type of the request body (before transforms) - `never` if no `request` schema      |
+| `PactParams<TPact>`           | Inferred path parameter record - `never` if the path has no `:param` segments                     |
+| `PactQuery<TPact>`            | Inferred output type of query parameters - `never` if the pact has no `query` schema              |
+| `PactInputQuery<TPact>`       | Inferred input type of query parameters (before transforms) - `never` if no `query` schema        |
+| `PactResponse<TPact>`         | Inferred response type - `z.infer<response>` when a response schema is defined, `never` otherwise |
+| `ExtractParams<TPath>`        | Extracts parameter names from a path string                                                       |
+| `ExpectedParams<TPath>`       | Maps extracted param names to `string` values                                                     |

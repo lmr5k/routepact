@@ -24,7 +24,10 @@ const getUserByIdPact = definePact({
   path: "/users/:id",
   method: "get",
   response: z.object({ name: z.string() }),
-  query: z.object({ test: z.string().optional() }),
+  query: z.object({
+    test: z.string().optional(),
+    test2: z.number(),
+  }),
 });
 const searchUsersPact = definePact({
   path: "/users/search",
@@ -52,7 +55,7 @@ function makeApp(router: express.Router, errorHandler = false) {
   return app;
 }
 
-describe("createRouter — config validation", () => {
+describe("createRouter - config validation", () => {
   it("throws when routeGroups is empty", () => {
     expect(() =>
       createRouter({ basePath: "/api/v1", routeGroups: [] }),
@@ -60,7 +63,7 @@ describe("createRouter — config validation", () => {
   });
 });
 
-describe("createRouter — HTTP requests", () => {
+describe("createRouter - HTTP requests", () => {
   it("responds 200 on GET /api/v1/users/:id", async () => {
     const router = createRouter({
       basePath: "/api/v1",
@@ -111,7 +114,7 @@ describe("createRouter — HTTP requests", () => {
             defineEndpoint({
               pact: createUserPact,
               handler: ({ res }) => {
-                res.json(null);
+                res.send();
               },
             }),
           ],
@@ -134,7 +137,7 @@ describe("createRouter — HTTP requests", () => {
           endpoints: [
             defineEndpoint({
               pact: getUserByIdPact,
-              handler: ({ params }) => ({ name: params.id }),
+              handler: ({ params, query }) => ({ name: params.id }),
             }),
           ],
         }),
@@ -243,7 +246,7 @@ describe("createRouter — HTTP requests", () => {
   });
 });
 
-describe("createRouter — duplicate route detection", () => {
+describe("createRouter - duplicate route detection", () => {
   it("throws on duplicate method+path in the same group", () => {
     const endpoint = defineEndpoint({ pact: getUsersPact, handler: vi.fn() });
     expect(() =>

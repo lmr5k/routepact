@@ -45,6 +45,7 @@ describe("createRequest", () => {
 
     const result = await request(getPact, {
       params: { id: "1" },
+      query: {},
     });
 
     expect(result).toEqual({ id: "1", name: "Alice" });

@@ -1,6 +1,6 @@
 # @routepact/client
 
-ky-based HTTP client for `@routepact/core` pacts. Pass a pact and get back a fully-typed response — params, payload, queries, and return type are all inferred automatically.
+ky-based HTTP client for `@routepact/core` pacts. Pass a pact and get back a fully-typed response - params, payload, queries, and return type are all inferred automatically.
 
 ## Installation
 
@@ -26,34 +26,34 @@ export const request = createRequest(api, "https://api.example.com");
 
 ## Making requests
 
-Pass a pact to `request`. TypeScript infers everything from the pact — what options are required, what the return type is, and whether `params`, `payload`, or `query` are needed.
+Pass a pact to `request`. TypeScript infers everything from the pact - what options are required, what the return type is, and whether `params`, `payload`, or `query` are needed.
 
 ```ts
 import { PostPacts } from "../shared/pacts/post.pact";
 
-// GET /posts — no options needed
+// GET /posts - no options needed
 const posts = await request(PostPacts.list);
 // posts: { id: string; title: string }[]
 
-// GET /posts/:id — params are required
+// GET /posts/:id - params are required
 const post = await request(PostPacts.getById, {
   params: { id: "abc" },
 });
 // post: { id: string; title: string; body: string }
 
-// POST /posts — payload is required, typed from the request schema
+// POST /posts - payload is required, typed from the request schema
 const created = await request(PostPacts.create, {
   payload: { title: "Hello", body: "World" },
 });
 // created: { id: string; title: string; body: string }
 
-// PATCH /posts/:id — both params and payload
+// PATCH /posts/:id - both params and payload
 const updated = await request(PostPacts.update, {
   params: { id: "abc" },
   payload: { title: "Updated title" },
 });
 
-// DELETE /posts/:id — params required, no response body
+// DELETE /posts/:id - params required, no response body
 await request(PostPacts.delete, { params: { id: "abc" } });
 ```
 
@@ -73,7 +73,7 @@ If the pact has no `query` schema, `query` accepts `never` and TypeScript will p
 
 ## Customising the ky instance
 
-Since `createRequest` accepts any `KyInstance`, you can configure ky however you like before passing it in — hooks, auth headers, retry logic, etc.
+Since `createRequest` accepts any `KyInstance`, you can configure ky however you like before passing it in - hooks, auth headers, retry logic, etc.
 
 ```ts
 import ky from "ky";
@@ -108,24 +108,23 @@ const post = await request(PostPacts.getById, {
 
 ## Response validation
 
-If the pact defines a `response` or `meta` Zod schema, the client validates the data before returning it. If validation fails, a `ClientValidationError` is thrown:
+If the pact defines a `response` Zod schema, the client validates the data before returning it. If validation fails, a `ClientValidationError` is thrown:
 
 ```ts
 import { ClientValidationError } from "@routepact/client";
 
 try {
-  const { resource } = await request(PostPacts.getById, {
+  const post = await request(PostPacts.getById, {
     params: { id: "abc" },
   });
 } catch (err) {
   if (err instanceof ClientValidationError) {
-    console.error(err.field); // "resource" or "meta"
     console.error(err.cause); // raw ZodError
   }
 }
 ```
 
-If the pact has no response schema, `resource` is typed as `undefined` and no validation runs.
+If the pact has no response schema, the return type is `never` and no validation runs.
 
 ## Multiple API instances
 
@@ -155,17 +154,17 @@ Returns an async function with the signature:
 ) => Promise<PactResponse<TPact>>;
 ```
 
-- `pact` — a pact created with `definePact` from `@routepact/core`
-- `options.params` — required when the path contains `:param` segments
-- `options.payload` — required for `post`, `patch`, `put` when the pact has a `request` schema
-- `options.query` — typed from the pact's `query` schema; required if the schema has required fields
-- `options.hooks` — optional ky hooks for this specific request
-- Returns `{ resource, meta? }` typed from the pact's `response` and `meta` schemas
+- `pact` - a pact created with `definePact` from `@routepact/core`
+- `options.params` - required when the path contains `:param` segments
+- `options.payload` - required for `post`, `patch`, `put` when the pact has a `request` schema
+- `options.query` - typed from the pact's `query` schema; required if the schema has required fields
+- `options.hooks` - optional ky hooks for this specific request
+- Returns `PactResponse<TPact>` - `z.infer<response>` when a response schema is defined, `never` otherwise
 
 ## Type reference
 
 | Export                        | Description                                                                      |
 | ----------------------------- | -------------------------------------------------------------------------------- |
 | `createRequest(ky, baseUrl)`  | Creates a typed request function bound to a ky instance and base URL             |
-| `ClientRequestOptions<TPact>` | Options accepted by the request function — `params`, `payload`, `query`, `hooks` |
-| `ClientValidationError`       | Thrown when response or meta validation fails — has `field` and `cause`          |
+| `ClientRequestOptions<TPact>` | Options accepted by the request function - `params`, `payload`, `query`, `hooks` |
+| `ClientValidationError`       | Thrown when response or meta validation fails - has `field` and `cause`          |

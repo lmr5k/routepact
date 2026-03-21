@@ -24,7 +24,7 @@ export type RoutePact<
 
 export type AnyRoutePact = RoutePact<string, HttpMethod, AnyRouteValidation>;
 
-//  Path parameter extraction
+// --- Path parameter extraction ------------------------------------------------------
 
 export type ExtractParams<T extends string> =
   T extends `${string}/:${infer Param}/${infer Rest}`
@@ -37,7 +37,31 @@ export type ExpectedParams<T extends string> = {
   [Key in ExtractParams<T>]: string;
 };
 
-// --- Route options (params / payload / query) -----------------------------
+// --- Inferred types -----------------------------------------------------------
+
+export type PactRequest<TPact extends AnyRoutePact> =
+  TPact["request"] extends z.ZodType<unknown>
+    ? z.infer<TPact["request"]>
+    : never;
+
+export type PactInputRequest<TPact extends AnyRoutePact> =
+  TPact["request"] extends z.ZodType<unknown>
+    ? z.input<TPact["request"]>
+    : never;
+
+export type PactParams<TPact extends AnyRoutePact> =
+  HasParams<TPact["path"]> extends true ? ExpectedParams<TPact["path"]> : never;
+
+export type PactQuery<TPact extends AnyRoutePact> =
+  TPact["query"] extends z.ZodType<infer TQuery> ? TQuery : never;
+
+export type PactInputQuery<TPact extends AnyRoutePact> =
+  TPact["query"] extends z.ZodType<unknown> ? z.input<TPact["query"]> : never;
+
+export type PactResponse<TPact extends AnyRoutePact> =
+  TPact["response"] extends z.ZodType<infer TResponse> ? TResponse : never;
+
+// --- Route options (params / payload / query) for clients -----------------------------
 
 type RequiredKeys<T> = {
   // biome-ignore lint/complexity/noBannedTypes: needed to find the required keys
@@ -61,16 +85,16 @@ export type PayloadOption<TPact extends AnyRoutePact> = TPact["method"] extends
   | "patch"
   | "put"
   ? TPact["request"] extends z.ZodType<unknown>
-    ? { payload: z.infer<TPact["request"]> }
+    ? { payload: PactInputRequest<TPact> }
     : { payload?: never }
   : { payload?: never };
 
 export type QueryOption<TPact extends AnyRoutePact> =
-  TPact["query"] extends z.ZodType<infer TQuery>
+  TPact["query"] extends z.ZodType<unknown>
     ? // biome-ignore lint/complexity/noBannedTypes: only make query required if one required query exists
-      {} extends RequiredOnly<TQuery>
-      ? { query?: TQuery }
-      : { query: TQuery }
+      {} extends RequiredOnly<PactInputQuery<TPact>>
+      ? { query?: PactInputQuery<TPact> }
+      : { query: PactInputQuery<TPact> }
     : { query?: never };
 
 export type RouteOptions<TPact extends AnyRoutePact> = ParamsOption<
@@ -82,17 +106,3 @@ export type RouteOptions<TPact extends AnyRoutePact> = ParamsOption<
 export type RouteOptionsRequired<TPact extends AnyRoutePact> =
   // biome-ignore lint/complexity/noBannedTypes: do we have any required types
   {} extends RouteOptions<TPact> ? false : true;
-
-// --- Inferred types -----------------------------------------------------------
-
-export type PactResponse<TPact extends AnyRoutePact> = TPact extends {
-  response: z.ZodType<unknown>;
-}
-  ? z.infer<TPact["response"]>
-  : undefined;
-
-export type PactRequest<TPact extends AnyRoutePact> = TPact extends {
-  request: z.ZodType<unknown>;
-}
-  ? z.infer<TPact["request"]>
-  : undefined;

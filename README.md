@@ -1,14 +1,14 @@
 # routepact
 
-Type-safe, spec-driven route pipeline for Express + ky apps. Define a route once as a pact — the server and client share the same types, schemas, and validation automatically.
+Type-safe, spec-driven route pipeline for Express + ky apps. Define a route once as a pact - the server and client share the same types, schemas, and validation automatically.
 
 ## Packages
 
 | Package                                    | Description                                                                |
 | ------------------------------------------ | -------------------------------------------------------------------------- |
 | [`@routepact/core`](./packages/core)       | Shared types, pact definitions, and utilities                              |
-| [`@routepact/express`](./packages/express) | Express adapter — endpoint builders, validation middleware, router setup   |
-| [`@routepact/client`](./packages/client)   | ky-based HTTP client — validates responses against your pact's Zod schemas |
+| [`@routepact/express`](./packages/express) | Express adapter - endpoint builders, validation middleware, router setup   |
+| [`@routepact/client`](./packages/client)   | ky-based HTTP client - validates responses against your pact's Zod schemas |
 
 ## How it works
 
@@ -50,14 +50,15 @@ export const UserPacts = {
 ```
 
 ```ts
-// server — register the endpoint
+// server - register the endpoint
 import { defineEndpoint, createRouter } from "@routepact/express";
 import { UserPacts } from "../shared/pacts/user.pact";
 
 const getUserById = defineEndpoint({
   pact: UserPacts.getById,
-  handler: (req, res) => {
-    res.json({ id: req.parsedParams.id, name: "Alice" });
+  handler: ({ params }) => {
+    // params is typed as { id: string }
+    return { id: params.id, name: "Alice" };
   },
 });
 
@@ -68,7 +69,7 @@ export const userRouter = createRouter({
 ```
 
 ```ts
-// client — call it with full type safety
+// client - call it with full type safety
 import { createRequest } from "@routepact/client";
 import ky from "ky";
 import { UserPacts } from "../shared/pacts/user.pact";

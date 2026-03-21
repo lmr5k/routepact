@@ -31,7 +31,7 @@ const createPost = defineEndpoint({
 });
 ```
 
-**Returning a value** is a shorthand for `res.json(value)` — the framework calls it for you:
+**Returning a value** is a shorthand for `res.json(value)` - the framework calls it for you:
 
 ```ts
 const createPost = defineEndpoint({
@@ -44,14 +44,14 @@ const createPost = defineEndpoint({
 
 #### Context properties
 
-| Property | Type                      | Description                                                                  |
-| -------- | ------------------------- | ---------------------------------------------------------------------------- |
-| `body`   | inferred from `request`   | Parsed and validated request body. `null` if the pact has no request schema. |
-| `params` | inferred from path string | Path parameters (e.g. `{ id: string }` for `/posts/:id`).                    |
-| `query`  | inferred from `query`     | Validated query parameters. `{}` if the pact has no query schema.            |
-| `req`    | `Request`                 | Raw Express request — use for headers, cookies, IP, etc.                     |
-| `res`    | `TypedResponse<TBody>`    | Express response with `json()` typed to the pact's response schema.          |
-| `next`   | `NextFunction`            | Express next function — use to forward errors to your error handler.         |
+| Property | Type                      | Description                                                                     |
+| -------- | ------------------------- | ------------------------------------------------------------------------------- |
+| `body`   | inferred from `request`   | Parsed and validated request body. `never` if the pact has no request schema.   |
+| `params` | inferred from path string | Path parameters (e.g. `{ id: string }` for `/posts/:id`). `never` if no params. |
+| `query`  | inferred from `query`     | Validated query parameters. `never` if the pact has no query schema.            |
+| `req`    | `Request`                 | Raw Express request - use for headers, cookies, IP, etc.                        |
+| `res`    | `TypedResponse<TBody>`    | Express response with `json()` typed to the pact's response schema.             |
+| `next`   | `NextFunction`            | Express next function - use to forward errors to your error handler.            |
 
 ```ts
 const getPostById = defineEndpoint({
@@ -71,7 +71,7 @@ const listPosts = defineEndpoint({
 });
 ```
 
-For anything beyond body/params/query — headers, cookies, IP address, etc. — use `ctx.req`:
+For anything beyond body/params/query - headers, cookies, IP address, etc. - use `ctx.req`:
 
 ```ts
 const createPost = defineEndpoint({
@@ -116,7 +116,7 @@ app.use(postRouter);
 
 ```ts
 createRouter(config, {
-  logger: myLogger, // default: console — must have an `error` method
+  logger: myLogger, // default: console - must have an `error` method
 });
 ```
 
@@ -182,7 +182,7 @@ const createPost = defineEndpoint({
   pact: PostPacts.create,
   middlewares: [withUser] as const, // `as const` needed to preserve tuple type
   handler: async ({ body, user }) => {
-    // user is typed as User — no casting needed
+    // user is typed as User - no casting needed
     return db.posts.insert({ ...body, authorId: user.id });
   },
 });
@@ -268,9 +268,9 @@ app.use((err, req, res, next) => {
 | `createRouter(config, options?)`              | Builds a versioned Express router                                          |
 | `createRequestValidationMiddleware(schema)`   | Validates `req.body` and stores result in handler context as `body`        |
 | `createResponseValidationMiddleware(schema?)` | Validates `res.json(...)` output before sending                            |
-| `ValidationError`                             | Base class for all validation errors — has `status` and `cause: ZodError`  |
-| `RequestValidationError`                      | Extends `ValidationError` — thrown on bad request body or query (400)      |
-| `ResponseValidationError`                     | Extends `ValidationError` — thrown on bad response body (500)              |
+| `ValidationError`                             | Base class for all validation errors - has `status` and `cause: ZodError`  |
+| `RequestValidationError`                      | Extends `ValidationError` - thrown on bad request body or query (400)      |
+| `ResponseValidationError`                     | Extends `ValidationError` - thrown on bad response body (500)              |
 | `PactHandlerContext<TPact, TMiddlewares>`     | The typed context object passed to every handler                           |
 | `TypedResponse<TBody>`                        | Express `Response` with `json()` narrowed to `TBody`                       |
 | `PactServerResponse<TPact>`                   | `TypedResponse` specialised for a pact's response schema                   |
@@ -278,5 +278,5 @@ app.use((err, req, res, next) => {
 | `RouteEndpoint<TPact, TMiddlewares>`          | Full endpoint type including handler and middlewares                       |
 | `RouteGroup`                                  | A group of endpoints with optional shared middleware                       |
 | `RouterConfig`                                | Config passed to `createRouter`                                            |
-| `RouterOptions`                               | Options passed to `createRouter` — `logger`                                |
-| `Logger`                                      | `Pick<Console, "error">` — the logger interface expected by `createRouter` |
+| `RouterOptions`                               | Options passed to `createRouter` - `logger`                                |
+| `Logger`                                      | `Pick<Console, "error">` - the logger interface expected by `createRouter` |

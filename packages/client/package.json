@@ -1,7 +1,7 @@
 {
   "name": "@routepact/client",
-  "version": "0.1.9",
-  "description": "Ky-based type-safe HTTP client for route pacts — validates responses against Zod schemas",
+  "version": "0.1.12",
+  "description": "Ky-based type-safe HTTP client for route pacts - validates responses against Zod schemas",
   "type": "module",
   "repository": "gitlab:mr5k/routepact",
   "main": "./dist/index.js",
@@ -21,7 +21,7 @@
     "dev": "tsc -b --watch"
   },
   "dependencies": {
-    "@routepact/core": "^0.1.8"
+    "@routepact/core": "^0.1.12"
   },
   "publishConfig": {
     "access": "public"

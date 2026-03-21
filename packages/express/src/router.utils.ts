@@ -90,8 +90,7 @@ function wrapHandler(
         next,
       };
 
-      // biome-ignore lint/suspicious/noExplicitAny: ctx type is built dynamically
-      const result = await (endpoint.handler as (ctx: any) => any)(ctx);
+      const result = await (endpoint.handler as (ctx: unknown) => unknown)(ctx);
 
       if (result !== undefined && !res.headersSent) {
         res.json(result);

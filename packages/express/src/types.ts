@@ -1,4 +1,10 @@
-import type { AnyRoutePact, ExpectedParams, HasParams } from "@routepact/core";
+import type {
+  AnyRoutePact,
+  PactParams,
+  PactQuery,
+  PactRequest,
+  PactResponse,
+} from "@routepact/core";
 import type { NextFunction, Request, RequestHandler, Response } from "express";
 import type z from "zod/v4";
 
@@ -22,7 +28,7 @@ export interface TypedResponse<TBody> extends Response {
 export type PactServerResponse<TPact extends AnyRoutePact> = TypedResponse<
   TPact extends { response: z.ZodType<unknown> }
     ? z.infer<TPact["response"]>
-    : unknown
+    : never
 >;
 
 export type EndpointMiddlewareRequestHandler = (
@@ -56,35 +62,15 @@ export type EndpointMiddlewareHandler<TAdds extends object> = (
 
 // --- Handler context ----------------------------------------------------------
 
-type PactBody<TPact extends AnyRoutePact> =
-  TPact["request"] extends z.ZodType<unknown>
-    ? z.infer<TPact["request"]>
-    : null;
-
-type PactParams<TPact extends AnyRoutePact> =
-  HasParams<TPact["path"]> extends true
-    ? ExpectedParams<TPact["path"]>
-    : // biome-ignore lint/complexity/noBannedTypes: empty object when no params
-      {};
-
-type PactQueries<TPact extends AnyRoutePact> =
-  TPact["query"] extends z.ZodType<infer TQuery>
-    ? TQuery
-    : // biome-ignore lint/complexity/noBannedTypes: empty object when no query
-      {};
-
-type PactResponseBody<TPact extends AnyRoutePact> =
-  TPact["response"] extends z.ZodType<infer TResponse> ? TResponse : unknown;
-
 /**
  * The typed context passed to every route handler.
  *
- * - `body`    — parsed & validated request body (null when no request schema)
- * - `params`  — path parameters extracted from the URL
- * - `query` — parsed & validated query parameters
- * - `req`     — raw Express Request (headers, cookies, etc.)
- * - `res`     — raw Express Response (status codes, redirects, etc.)
- * - `next`    — Express NextFunction (pass errors, call next middleware)
+ * - `body`    - parsed & validated request body (null when no request schema)
+ * - `params`  - path parameters extracted from the URL
+ * - `query` - parsed & validated query parameters
+ * - `req`     - raw Express Request (headers, cookies, etc.)
+ * - `res`     - raw Express Response (status codes, redirects, etc.)
+ * - `next`    - Express NextFunction (pass errors, call next middleware)
  *
  * Any endpoint-middleware additions are merged in at the type level.
  */
@@ -92,9 +78,9 @@ export type PactHandlerContext<
   TPact extends AnyRoutePact,
   TMiddlewares extends readonly EndpointMiddleware<object>[] = [],
 > = {
-  body: PactBody<TPact>;
+  body: PactRequest<TPact>;
   params: PactParams<TPact>;
-  query: PactQueries<TPact>;
+  query: PactQuery<TPact>;
 } & MergeMiddlewares<TMiddlewares> & {
     req: Request;
     res: PactServerResponse<TPact>;
@@ -118,7 +104,7 @@ export type RouteEndpoint<
    */
   handler: (
     ctx: PactHandlerContext<TPact, TMiddlewares>,
-  ) => PactResponseBody<TPact> | void | Promise<PactResponseBody<TPact> | void>;
+  ) => PactResponse<TPact> | void | Promise<PactResponse<TPact> | void>;
 };
 
 export type AnyRouteEndpoint = RouteEndpoint<
