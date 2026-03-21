@@ -13,7 +13,7 @@ import type { ClientRequestOptions } from "./types.js";
  * Creates a type-safe request function bound to a ky instance and base URL.
  *
  * The returned function accepts a route pact and infers the required options
- * (params, payload, queries) and return type from the pact's Zod schemas.
+ * (params, payload, query) and return type from the pact's Zod schemas.
  *
  * @example
  * const request = createRequest(kyInstance, "https://api.example.com");

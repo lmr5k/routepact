@@ -37,7 +37,7 @@ export type ExpectedParams<T extends string> = {
   [Key in ExtractParams<T>]: string;
 };
 
-// --- Route options (params / payload / queries) -----------------------------
+// --- Route options (params / payload / query) -----------------------------
 
 type RequiredKeys<T> = {
   // biome-ignore lint/complexity/noBannedTypes: needed to find the required keys
@@ -67,11 +67,11 @@ export type PayloadOption<TPact extends AnyRoutePact> = TPact["method"] extends
 
 export type QueryOption<TPact extends AnyRoutePact> =
   TPact["query"] extends z.ZodType<infer TQuery>
-    ? // biome-ignore lint/complexity/noBannedTypes: only make queries required if one required query exists
+    ? // biome-ignore lint/complexity/noBannedTypes: only make query required if one required query exists
       {} extends RequiredOnly<TQuery>
-      ? { queries?: TQuery }
-      : { queries: TQuery }
-    : { queries?: never };
+      ? { query?: TQuery }
+      : { query: TQuery }
+    : { query?: never };
 
 export type RouteOptions<TPact extends AnyRoutePact> = ParamsOption<
   TPact["path"]

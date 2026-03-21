@@ -33,7 +33,7 @@ export function createQueryValidationMiddleware(
   ): Promise<void> => {
     try {
       req._routepact ??= {};
-      req._routepact.queries = schema.parse(req.query);
+      req._routepact.query = schema.parse(req.query);
       next();
     } catch (error) {
       if (error instanceof z.ZodError) {

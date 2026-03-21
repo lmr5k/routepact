@@ -154,7 +154,7 @@ describe("createRouter — HTTP requests", () => {
           endpoints: [
             defineEndpoint({
               pact: searchUsersPact,
-              handler: ({ queries }) => ({ name: queries.q }),
+              handler: ({ query }) => ({ name: query.q }),
             }),
           ],
         }),

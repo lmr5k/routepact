@@ -5,7 +5,6 @@ import z from "zod/v4";
 const pact = definePact({
   path: "/users/:id",
   method: "get" as const,
-  params: z.object({ id: z.string() }),
 });
 
 const simplePact = definePact({
@@ -44,14 +43,14 @@ describe("buildEndpoint", () => {
 
   it("appends a query string from string values", () => {
     const result = buildEndpoint(simplePact, {
-      queries: { page: "1", limit: "10" },
+      query: { page: "1", limit: "10" },
     });
     expect(result).toContain("page=1");
     expect(result).toContain("limit=10");
   });
 
   it("coerces boolean query params to strings", () => {
-    const result = buildEndpoint(simplePact, { queries: { active: "true" } });
+    const result = buildEndpoint(simplePact, { query: { active: "true" } });
     expect(result).toContain("active=true");
   });
 
@@ -63,7 +62,6 @@ describe("buildEndpoint", () => {
     const multiPact = definePact({
       path: "/orgs/:org/users/:id",
       method: "get",
-      params: z.object({ id: z.string(), org: z.string() }),
     });
     expect(
       buildEndpoint(multiPact, { params: { org: "acme", id: "42" } }),

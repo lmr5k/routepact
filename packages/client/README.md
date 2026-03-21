@@ -26,7 +26,7 @@ export const request = createRequest(api, "https://api.example.com");
 
 ## Making requests
 
-Pass a pact to `request`. TypeScript infers everything from the pact — what options are required, what the return type is, and whether `params`, `payload`, or `queries` are needed.
+Pass a pact to `request`. TypeScript infers everything from the pact — what options are required, what the return type is, and whether `params`, `payload`, or `query` are needed.
 
 ```ts
 import { PostPacts } from "../shared/pacts/post.pact";
@@ -59,17 +59,17 @@ await request(PostPacts.delete, { params: { id: "abc" } });
 
 ## Query parameters
 
-Query parameters are typed from the pact's `query` Zod schema. If the schema has required fields, TypeScript will require `queries` at the call site:
+Query parameters are typed from the pact's `query` Zod schema. If the schema has required fields, TypeScript will require `query` at the call site:
 
 ```ts
 // pact defined with: query: z.object({ page: z.string().optional(), sort: z.string() })
 const posts = await request(PostPacts.list, {
-  queries: { sort: "createdAt", page: "2" },
+  query: { sort: "createdAt", page: "2" },
 });
 // → GET /posts?sort=createdAt&page=2
 ```
 
-If the pact has no `query` schema, `queries` accepts `never` and TypeScript will prevent you from passing it.
+If the pact has no `query` schema, `query` accepts `never` and TypeScript will prevent you from passing it.
 
 ## Customising the ky instance
 
@@ -158,14 +158,14 @@ Returns an async function with the signature:
 - `pact` — a pact created with `definePact` from `@routepact/core`
 - `options.params` — required when the path contains `:param` segments
 - `options.payload` — required for `post`, `patch`, `put` when the pact has a `request` schema
-- `options.queries` — typed from the pact's `query` schema; required if the schema has required fields
+- `options.query` — typed from the pact's `query` schema; required if the schema has required fields
 - `options.hooks` — optional ky hooks for this specific request
 - Returns `{ resource, meta? }` typed from the pact's `response` and `meta` schemas
 
 ## Type reference
 
-| Export                        | Description                                                                        |
-| ----------------------------- | ---------------------------------------------------------------------------------- |
-| `createRequest(ky, baseUrl)`  | Creates a typed request function bound to a ky instance and base URL               |
-| `ClientRequestOptions<TPact>` | Options accepted by the request function — `params`, `payload`, `queries`, `hooks` |
-| `ClientValidationError`       | Thrown when response or meta validation fails — has `field` and `cause`            |
+| Export                        | Description                                                                      |
+| ----------------------------- | -------------------------------------------------------------------------------- |
+| `createRequest(ky, baseUrl)`  | Creates a typed request function bound to a ky instance and base URL             |
+| `ClientRequestOptions<TPact>` | Options accepted by the request function — `params`, `payload`, `query`, `hooks` |
+| `ClientValidationError`       | Thrown when response or meta validation fails — has `field` and `cause`          |

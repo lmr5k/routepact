@@ -1,6 +1,6 @@
 {
   "name": "@routepact/client",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "description": "Ky-based type-safe HTTP client for route pacts — validates responses against Zod schemas",
   "type": "module",
   "repository": "gitlab:mr5k/routepact",

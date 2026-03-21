@@ -7,7 +7,7 @@ import type z from "zod/v4";
 export interface RoutePactRequest extends Request {
   /**
    * Internal namespace used by routepact to pass typed data (body, params,
-   * queries, middleware additions) between middleware and the route handler
+   * query, middleware additions) between middleware and the route handler
    * without polluting the root Express request object.
    */
   _routepact?: Record<string, unknown>;
@@ -70,7 +70,7 @@ type PactParams<TPact extends AnyRoutePact> =
 type PactQueries<TPact extends AnyRoutePact> =
   TPact["query"] extends z.ZodType<infer TQuery>
     ? TQuery
-    : // biome-ignore lint/complexity/noBannedTypes: empty object when no queries
+    : // biome-ignore lint/complexity/noBannedTypes: empty object when no query
       {};
 
 type PactResponseBody<TPact extends AnyRoutePact> =
@@ -81,7 +81,7 @@ type PactResponseBody<TPact extends AnyRoutePact> =
  *
  * - `body`    — parsed & validated request body (null when no request schema)
  * - `params`  — path parameters extracted from the URL
- * - `queries` — parsed & validated query parameters
+ * - `query` — parsed & validated query parameters
  * - `req`     — raw Express Request (headers, cookies, etc.)
  * - `res`     — raw Express Response (status codes, redirects, etc.)
  * - `next`    — Express NextFunction (pass errors, call next middleware)
@@ -94,7 +94,7 @@ export type PactHandlerContext<
 > = {
   body: PactBody<TPact>;
   params: PactParams<TPact>;
-  queries: PactQueries<TPact>;
+  query: PactQueries<TPact>;
 } & MergeMiddlewares<TMiddlewares> & {
     req: Request;
     res: PactServerResponse<TPact>;

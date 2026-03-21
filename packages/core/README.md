@@ -27,7 +27,10 @@ export const PostPacts = {
       total: z.number(),
       page: z.number(),
     }),
-    query: z.object({ page: z.string().optional(), limit: z.string().optional() }),
+    query: z.object({
+      page: z.string().optional(),
+      limit: z.string().optional(),
+    }),
   }),
   getById: definePact({
     method: "get",
@@ -92,7 +95,7 @@ On the server, `ctx.params` is automatically populated from the URL and typed as
 
 ## Query parameters
 
-Add a `query` Zod schema to make query parameters type-safe on both server and client. If any field in the schema is required, TypeScript will require the `queries` option at the call site:
+Add a `query` Zod schema to make query parameters type-safe on both server and client. If any field in the schema is required, TypeScript will require the `query` option at the call site:
 
 ```ts
 const list = definePact({
@@ -101,21 +104,21 @@ const list = definePact({
   query: z.object({ page: z.string().optional(), sort: z.string() }), // sort is required
 });
 
-// TypeScript requires queries.sort
-await request(list, { queries: { sort: "createdAt" } });
+// TypeScript requires query.sort
+await request(list, { query: { sort: "createdAt" } });
 ```
 
 ## Type reference
 
-| Type                          | Description                                                                        |
-| ----------------------------- | ---------------------------------------------------------------------------------- |
-| `RoutePact`                   | Generic type for a single pact definition                                          |
-| `AnyRoutePact`                | Widened pact type — used internally and in package integrations                    |
-| `AnyRouteValidation`          | The set of optional Zod schemas that can be attached to a pact                     |
-| `HttpMethod`                  | `"get" \| "post" \| "patch" \| "put" \| "delete"`                                 |
-| `RouteOptions<TPact>`         | Inferred call-site options (params, payload, queries) for a pact                   |
-| `RouteOptionsRequired<TPact>` | `true` if options are required (pact has params or a request schema)               |
-| `QueryOption<TPact>`          | Inferred `queries` option — required if the query schema has required fields       |
+| Type                          | Description                                                                                   |
+| ----------------------------- | --------------------------------------------------------------------------------------------- |
+| `RoutePact`                   | Generic type for a single pact definition                                                     |
+| `AnyRoutePact`                | Widened pact type — used internally and in package integrations                               |
+| `AnyRouteValidation`          | The set of optional Zod schemas that can be attached to a pact                                |
+| `HttpMethod`                  | `"get" \| "post" \| "patch" \| "put" \| "delete"`                                             |
+| `RouteOptions<TPact>`         | Inferred call-site options (params, payload, query) for a pact                                |
+| `RouteOptionsRequired<TPact>` | `true` if options are required (pact has params or a request schema)                          |
+| `QueryOption<TPact>`          | Inferred `query` option — required if the query schema has required fields                    |
 | `PactResponse<TPact>`         | Inferred return type when calling a pact from the client — `z.infer<response>` or `undefined` |
-| `ExtractParams<TPath>`        | Extracts parameter names from a path string                                        |
-| `ExpectedParams<TPath>`       | Maps extracted param names to `string` values                                      |
+| `ExtractParams<TPath>`        | Extracts parameter names from a path string                                                   |
+| `ExpectedParams<TPath>`       | Maps extracted param names to `string` values                                                 |

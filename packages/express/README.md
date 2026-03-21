@@ -44,14 +44,14 @@ const createPost = defineEndpoint({
 
 #### Context properties
 
-| Property  | Type                      | Description                                                                |
-| --------- | ------------------------- | -------------------------------------------------------------------------- |
-| `body`    | inferred from `request`   | Parsed and validated request body. `null` if the pact has no request schema. |
-| `params`  | inferred from path string | Path parameters (e.g. `{ id: string }` for `/posts/:id`).                 |
-| `queries` | inferred from `query`     | Validated query parameters. `{}` if the pact has no query schema.         |
-| `req`     | `Request`                 | Raw Express request — use for headers, cookies, IP, etc.                  |
-| `res`     | `TypedResponse<TBody>`    | Express response with `json()` typed to the pact's response schema.       |
-| `next`    | `NextFunction`            | Express next function — use to forward errors to your error handler.      |
+| Property | Type                      | Description                                                                  |
+| -------- | ------------------------- | ---------------------------------------------------------------------------- |
+| `body`   | inferred from `request`   | Parsed and validated request body. `null` if the pact has no request schema. |
+| `params` | inferred from path string | Path parameters (e.g. `{ id: string }` for `/posts/:id`).                    |
+| `query`  | inferred from `query`     | Validated query parameters. `{}` if the pact has no query schema.            |
+| `req`    | `Request`                 | Raw Express request — use for headers, cookies, IP, etc.                     |
+| `res`    | `TypedResponse<TBody>`    | Express response with `json()` typed to the pact's response schema.          |
+| `next`   | `NextFunction`            | Express next function — use to forward errors to your error handler.         |
 
 ```ts
 const getPostById = defineEndpoint({
@@ -64,14 +64,14 @@ const getPostById = defineEndpoint({
 
 const listPosts = defineEndpoint({
   pact: PostPacts.list, // has query: z.object({ page: z.string().optional() })
-  handler: ({ queries }) => {
-    // queries is typed as { page?: string }
-    return db.posts.list({ page: queries.page });
+  handler: ({ query }) => {
+    // query is typed as { page?: string }
+    return db.posts.list({ page: query.page });
   },
 });
 ```
 
-For anything beyond body/params/queries — headers, cookies, IP address, etc. — use `ctx.req`:
+For anything beyond body/params/query — headers, cookies, IP address, etc. — use `ctx.req`:
 
 ```ts
 const createPost = defineEndpoint({
@@ -226,10 +226,10 @@ app.use(
 
 When validation fails, the middleware calls `next(error)` with one of these:
 
-| Error class               | Status | When                                               |
-| ------------------------- | ------ | -------------------------------------------------- |
-| `RequestValidationError`  | 400    | `req.body` or `req.query` fails validation         |
-| `ResponseValidationError` | 500    | `res.json(...)` fails the response schema          |
+| Error class               | Status | When                                       |
+| ------------------------- | ------ | ------------------------------------------ |
+| `RequestValidationError`  | 400    | `req.body` or `req.query` fails validation |
+| `ResponseValidationError` | 500    | `res.json(...)` fails the response schema  |
 
 Both expose a `cause` property with the raw `ZodError`. Register an error handler in your Express app to format them:
 
@@ -260,23 +260,23 @@ app.use((err, req, res, next) => {
 
 ## Type reference
 
-| Export                                                 | Description                                                                |
-| ------------------------------------------------------ | -------------------------------------------------------------------------- |
-| `defineEndpoint(config)`                               | Creates a typed endpoint from a pact + handler                             |
-| `defineRouteGroup(group)`                              | Creates a typed route group                                                |
-| `createEndpointMiddleware(handler)`                    | Creates a type-augmenting middleware                                       |
-| `createRouter(config, options?)`                       | Builds a versioned Express router                                          |
-| `createRequestValidationMiddleware(schema)`            | Validates `req.body` and stores result in handler context as `body`        |
-| `createResponseValidationMiddleware(schema?)`          | Validates `res.json(...)` output before sending                            |
-| `ValidationError`                                      | Base class for all validation errors — has `status` and `cause: ZodError`  |
-| `RequestValidationError`                               | Extends `ValidationError` — thrown on bad request body or query (400)      |
-| `ResponseValidationError`                              | Extends `ValidationError` — thrown on bad response body (500)              |
-| `PactHandlerContext<TPact, TMiddlewares>`              | The typed context object passed to every handler                           |
-| `TypedResponse<TBody>`                                 | Express `Response` with `json()` narrowed to `TBody`                      |
-| `PactServerResponse<TPact>`                            | `TypedResponse` specialised for a pact's response schema                  |
-| `EndpointMiddleware<TAdds>`                            | A middleware that augments the handler context with `TAdds`                |
-| `RouteEndpoint<TPact, TMiddlewares>`                   | Full endpoint type including handler and middlewares                       |
-| `RouteGroup`                                           | A group of endpoints with optional shared middleware                       |
-| `RouterConfig`                                         | Config passed to `createRouter`                                            |
-| `RouterOptions`                                        | Options passed to `createRouter` — `logger`                                |
-| `Logger`                                               | `Pick<Console, "error">` — the logger interface expected by `createRouter` |
+| Export                                        | Description                                                                |
+| --------------------------------------------- | -------------------------------------------------------------------------- |
+| `defineEndpoint(config)`                      | Creates a typed endpoint from a pact + handler                             |
+| `defineRouteGroup(group)`                     | Creates a typed route group                                                |
+| `createEndpointMiddleware(handler)`           | Creates a type-augmenting middleware                                       |
+| `createRouter(config, options?)`              | Builds a versioned Express router                                          |
+| `createRequestValidationMiddleware(schema)`   | Validates `req.body` and stores result in handler context as `body`        |
+| `createResponseValidationMiddleware(schema?)` | Validates `res.json(...)` output before sending                            |
+| `ValidationError`                             | Base class for all validation errors — has `status` and `cause: ZodError`  |
+| `RequestValidationError`                      | Extends `ValidationError` — thrown on bad request body or query (400)      |
+| `ResponseValidationError`                     | Extends `ValidationError` — thrown on bad response body (500)              |
+| `PactHandlerContext<TPact, TMiddlewares>`     | The typed context object passed to every handler                           |
+| `TypedResponse<TBody>`                        | Express `Response` with `json()` narrowed to `TBody`                       |
+| `PactServerResponse<TPact>`                   | `TypedResponse` specialised for a pact's response schema                   |
+| `EndpointMiddleware<TAdds>`                   | A middleware that augments the handler context with `TAdds`                |
+| `RouteEndpoint<TPact, TMiddlewares>`          | Full endpoint type including handler and middlewares                       |
+| `RouteGroup`                                  | A group of endpoints with optional shared middleware                       |
+| `RouterConfig`                                | Config passed to `createRouter`                                            |
+| `RouterOptions`                               | Options passed to `createRouter` — `logger`                                |
+| `Logger`                                      | `Pick<Console, "error">` — the logger interface expected by `createRouter` |

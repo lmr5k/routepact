@@ -31,7 +31,7 @@ export function buildEndpoint<TPact extends AnyRoutePact>(
     throw new Error(`Missing required path parameter: ${key}`);
   });
 
-  const queryEntries = Object.entries(options?.queries ?? {})
+  const queryEntries = Object.entries(options?.query ?? {})
     .filter(([, value]) => value !== undefined)
     .map(([key, value]) => [key, String(value)]);
 
