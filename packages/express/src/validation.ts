@@ -14,6 +14,8 @@ export function createRequestValidationMiddleware(schema: z.ZodType) {
       req._routepact.body = schema.parse(req.body);
       next();
     } catch (error) {
+      console.log(error);
+
       if (error instanceof z.ZodError) {
         next(new RequestValidationError(error));
       } else {

@@ -16,7 +16,12 @@ export interface RoutePactRequest extends Request {
    * query, middleware additions) between middleware and the route handler
    * without polluting the root Express request object.
    */
-  _routepact?: Record<string, unknown>;
+  _routepact?: {
+    params?: Record<string, string>;
+    body?: unknown;
+    query?: Record<string, unknown>;
+    middlewares?: Record<string, unknown>;
+  };
 }
 
 // --- Typed response -----------------------------------------------------------

@@ -24,10 +24,6 @@ const getUserByIdPact = definePact({
   path: "/users/:id",
   method: "get",
   response: z.object({ name: z.string() }),
-  query: z.object({
-    test: z.string().optional(),
-    test2: z.number(),
-  }),
 });
 const searchUsersPact = definePact({
   path: "/users/search",
@@ -145,6 +141,8 @@ describe("createRouter - HTTP requests", () => {
     });
 
     const res = await supertest(makeApp(router)).get("/api/v1/users/42");
+    console.log(res);
+
     expect(res.status).toBe(200);
     expect(res.body.name).toBe("42");
   });

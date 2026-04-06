@@ -51,7 +51,11 @@ function buildMiddlewareChain(endpoint: AnyRouteEndpoint): RequestHandler[] {
 
   middlewares.push((req: RoutePactRequest, _res, next) => {
     req._routepact ??= {};
-    req._routepact.params = { ...req.params };
+    req._routepact.params = Object.fromEntries(
+      Object.entries(req.params).filter(
+        (entry): entry is [string, string] => !Array.isArray(entry[1]),
+      ),
+    );
     next();
   });
 
@@ -77,10 +81,10 @@ function wrapHandler(
 ): EndpointMiddlewareRequestHandler {
   return async (req, res, next) => {
     try {
-      const { body, params, query, ...additions } = req._routepact ?? {};
+      const { body, params, query, middlewares } = req._routepact ?? {};
 
       const ctx = {
-        ...additions,
+        ...middlewares,
         // body: prefer _routepact.body (schema-validated), fall back to raw req.body
         body: "body" in (req._routepact ?? {}) ? body : req.body,
         params: params ?? {},

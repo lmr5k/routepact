@@ -64,12 +64,11 @@ export function createEndpointMiddleware<TAdds extends object>(
       try {
         const additions = await handler(req, res, next);
 
-        if (!req._routepact) {
-          req._routepact = {};
-        }
+        req._routepact ??= {};
+        req._routepact.middlewares ??= {};
 
         if (additions) {
-          Object.assign(req._routepact, additions);
+          Object.assign(req._routepact.middlewares, additions);
         }
         next();
       } catch (error) {
