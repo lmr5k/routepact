@@ -18,7 +18,7 @@ import type {
  */
 export function defineEndpoint<
   TPact extends AnyRoutePact,
-  TMiddlewares extends readonly EndpointMiddleware<object>[] = [],
+  TMiddlewares extends readonly EndpointMiddleware[] = [],
 >(
   config: RouteEndpoint<TPact, TMiddlewares>,
 ): RouteEndpoint<TPact, TMiddlewares> {
@@ -65,10 +65,10 @@ export function createEndpointMiddleware<TAdds extends object>(
         const additions = await handler(req, res, next);
 
         req._routepact ??= {};
-        req._routepact.middlewares ??= {};
+        req._routepact.extensions ??= {};
 
         if (additions) {
-          Object.assign(req._routepact.middlewares, additions);
+          Object.assign(req._routepact.extensions, additions);
         }
         next();
       } catch (error) {

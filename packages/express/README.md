@@ -44,14 +44,15 @@ const createPost = defineEndpoint({
 
 #### Context properties
 
-| Property | Type                      | Description                                                                     |
-| -------- | ------------------------- | ------------------------------------------------------------------------------- |
-| `body`   | inferred from `request`   | Parsed and validated request body. `never` if the pact has no request schema.   |
-| `params` | inferred from path string | Path parameters (e.g. `{ id: string }` for `/posts/:id`). `never` if no params. |
-| `query`  | inferred from `query`     | Validated query parameters. `never` if the pact has no query schema.            |
-| `req`    | `Request`                 | Raw Express request - use for headers, cookies, IP, etc.                        |
-| `res`    | `TypedResponse<TBody>`    | Express response with `json()` typed to the pact's response schema.             |
-| `next`   | `NextFunction`            | Express next function - use to forward errors to your error handler.            |
+| Property      | Type                      | Description                                                                     |
+| ------------- | ------------------------- | ------------------------------------------------------------------------------- |
+| `body`        | inferred from `request`   | Parsed and validated request body. `never` if the pact has no request schema.   |
+| `params`      | inferred from path string | Path parameters (e.g. `{ id: string }` for `/posts/:id`). `never` if no params. |
+| `query`       | inferred from `query`     | Validated query parameters. `never` if the pact has no query schema.            |
+| `extensions`  | merged middleware returns | Typed object containing all additions returned by endpoint middlewares. `{}` if none. |
+| `req`         | `Request`                 | Raw Express request - use for headers, cookies, IP, etc.                        |
+| `res`         | `TypedResponse<TBody>`    | Express response with `json()` typed to the pact's response schema.             |
+| `next`        | `NextFunction`            | Express next function - use to forward errors to your error handler.            |
 
 ```ts
 const getPostById = defineEndpoint({
@@ -181,9 +182,9 @@ const withUser = createEndpointMiddleware(async (req) => {
 const createPost = defineEndpoint({
   pact: PostPacts.create,
   middlewares: [withUser] as const, // `as const` needed to preserve tuple type
-  handler: async ({ body, user }) => {
-    // user is typed as User - no casting needed
-    return db.posts.insert({ ...body, authorId: user.id });
+  handler: async ({ body, extensions }) => {
+    // extensions.user is typed as User - no casting needed
+    return db.posts.insert({ ...body, authorId: extensions.user.id });
   },
 });
 ```
@@ -194,8 +195,8 @@ Multiple middlewares are supported and their added types are merged:
 const getPost = defineEndpoint({
   pact: PostPacts.getById,
   middlewares: [withUser, withRateLimit] as const,
-  handler: async ({ params, user, rateLimit }) => {
-    // context has both .user (from withUser) and .rateLimit (from withRateLimit)
+  handler: async ({ params, extensions }) => {
+    // extensions has both .user (from withUser) and .rateLimit (from withRateLimit)
   },
 });
 ```
@@ -271,7 +272,7 @@ app.use((err, req, res, next) => {
 | `ValidationError`                             | Base class for all validation errors - has `status` and `cause: ZodError`  |
 | `RequestValidationError`                      | Extends `ValidationError` - thrown on bad request body or query (400)      |
 | `ResponseValidationError`                     | Extends `ValidationError` - thrown on bad response body (500)              |
-| `PactHandlerContext<TPact, TMiddlewares>`     | The typed context object passed to every handler                           |
+| `PactHandlerContext<TPact, TMiddlewares>`     | The typed context object passed to every handler - middleware additions are under `.extensions` |
 | `TypedResponse<TBody>`                        | Express `Response` with `json()` narrowed to `TBody`                       |
 | `PactServerResponse<TPact>`                   | `TypedResponse` specialised for a pact's response schema                   |
 | `EndpointMiddleware<TAdds>`                   | A middleware that augments the handler context with `TAdds`                |

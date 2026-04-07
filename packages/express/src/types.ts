@@ -20,7 +20,7 @@ export interface RoutePactRequest extends Request {
     params?: Record<string, string>;
     body?: unknown;
     query?: Record<string, unknown>;
-    middlewares?: Record<string, unknown>;
+    extensions?: Record<string, unknown>;
   };
 }
 
@@ -36,6 +36,8 @@ export type PactServerResponse<TPact extends AnyRoutePact> = TypedResponse<
     : never
 >;
 
+// --- Endpoint middlewares ------------------------------------------------------
+
 export type EndpointMiddlewareRequestHandler = (
   req: RoutePactRequest,
   res: Response,
@@ -48,10 +50,10 @@ export interface EndpointMiddleware<TAdds extends object = object> {
   handler: EndpointMiddlewareRequestHandler;
 }
 
-export type MergeMiddlewares<T extends readonly EndpointMiddleware<object>[]> =
+export type MergeMiddlewares<T extends readonly EndpointMiddleware[]> =
   T extends readonly [infer First, ...infer Rest]
     ? First extends EndpointMiddleware<infer Adds>
-      ? Rest extends readonly EndpointMiddleware<object>[]
+      ? Rest extends readonly EndpointMiddleware[]
         ? Adds & MergeMiddlewares<Rest>
         : Adds
       : // biome-ignore lint/complexity/noBannedTypes: needed to extract the middlewares correctly
@@ -70,33 +72,32 @@ export type EndpointMiddlewareHandler<TAdds extends object> = (
 /**
  * The typed context passed to every route handler.
  *
- * - `body`    - parsed & validated request body (null when no request schema)
- * - `params`  - path parameters extracted from the URL
- * - `query` - parsed & validated query parameters
- * - `req`     - raw Express Request (headers, cookies, etc.)
- * - `res`     - raw Express Response (status codes, redirects, etc.)
- * - `next`    - Express NextFunction (pass errors, call next middleware)
- *
- * Any endpoint-middleware additions are merged in at the type level.
+ * - `body`        - parsed & validated request body (null when no request schema)
+ * - `params`      - path parameters extracted from the URL
+ * - `query`       - parsed & validated query parameters
+ * - `extensions` - typed additions returned by endpoint middlewares
+ * - `req`         - raw Express Request (headers, cookies, etc.)
+ * - `res`         - raw Express Response (status codes, redirects, etc.)
+ * - `next`        - Express NextFunction (pass errors, call next middleware)
  */
 export type PactHandlerContext<
   TPact extends AnyRoutePact,
-  TMiddlewares extends readonly EndpointMiddleware<object>[] = [],
+  TMiddlewares extends readonly EndpointMiddleware[] = [],
 > = {
   body: PactRequest<TPact>;
   params: PactParams<TPact>;
   query: PactQuery<TPact>;
-} & MergeMiddlewares<TMiddlewares> & {
-    req: Request;
-    res: PactServerResponse<TPact>;
-    next: NextFunction;
-  };
+  extensions: MergeMiddlewares<TMiddlewares>;
+  req: Request;
+  res: PactServerResponse<TPact>;
+  next: NextFunction;
+};
 
 // --- Route endpoint -----------------------------------------------------------
 
 export type RouteEndpoint<
   TPact extends AnyRoutePact,
-  TMiddlewares extends readonly EndpointMiddleware<object>[] = [],
+  TMiddlewares extends readonly EndpointMiddleware[] = [],
 > = {
   pact: TPact;
   middlewares?: TMiddlewares;
@@ -114,7 +115,7 @@ export type RouteEndpoint<
 
 export type AnyRouteEndpoint = RouteEndpoint<
   AnyRoutePact,
-  readonly EndpointMiddleware<object>[]
+  readonly EndpointMiddleware[]
 >;
 
 // --- Route group / router config ---------------------------------------------
@@ -122,10 +123,7 @@ export type AnyRouteEndpoint = RouteEndpoint<
 export interface RouteGroup {
   description?: string;
   middlewares?: RequestHandler[];
-  endpoints?: RouteEndpoint<
-    AnyRoutePact,
-    readonly EndpointMiddleware<object>[]
-  >[];
+  endpoints?: RouteEndpoint<AnyRoutePact, readonly EndpointMiddleware[]>[];
 }
 
 export interface RouterConfig {

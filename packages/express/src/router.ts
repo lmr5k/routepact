@@ -81,14 +81,14 @@ function wrapHandler(
 ): EndpointMiddlewareRequestHandler {
   return async (req, res, next) => {
     try {
-      const { body, params, query, middlewares } = req._routepact ?? {};
+      const { body, params, query, extensions } = req._routepact ?? {};
 
       const ctx = {
-        ...middlewares,
         // body: prefer _routepact.body (schema-validated), fall back to raw req.body
         body: "body" in (req._routepact ?? {}) ? body : req.body,
         params: params ?? {},
         query: query ?? {},
+        extensions: extensions ?? {},
         req,
         res,
         next,
