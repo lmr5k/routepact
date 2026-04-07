@@ -1,12 +1,12 @@
-import type { NextFunction, Request, Response } from "express";
+import type { NextFunction } from "express";
 import z from "zod/v4";
 import { RequestValidationError, ResponseValidationError } from "./errors.js";
-import type { RoutePactRequest } from "./types.js";
+import type { PactServerRequest, PactServerResponse } from "./types.js";
 
-export function createRequestValidationMiddleware(schema: z.ZodType) {
+export function createRequestValidationMiddleware(schema: z.ZodObject) {
   return async (
-    req: RoutePactRequest,
-    _res: Response,
+    req: PactServerRequest,
+    _res: PactServerResponse,
     next: NextFunction,
   ): Promise<void> => {
     try {
@@ -14,8 +14,6 @@ export function createRequestValidationMiddleware(schema: z.ZodType) {
       req._routepact.body = schema.parse(req.body);
       next();
     } catch (error) {
-      console.log(error);
-
       if (error instanceof z.ZodError) {
         next(new RequestValidationError(error));
       } else {
@@ -25,12 +23,10 @@ export function createRequestValidationMiddleware(schema: z.ZodType) {
   };
 }
 
-export function createQueryValidationMiddleware(
-  schema: z.ZodType<Record<string, unknown>>,
-) {
+export function createQueryValidationMiddleware(schema: z.ZodObject) {
   return async (
-    req: RoutePactRequest,
-    _res: Response,
+    req: PactServerRequest,
+    _res: PactServerResponse,
     next: NextFunction,
   ): Promise<void> => {
     try {
@@ -47,10 +43,10 @@ export function createQueryValidationMiddleware(
   };
 }
 
-export function createResponseValidationMiddleware(schema?: z.ZodType) {
+export function createResponseValidationMiddleware(schema?: z.ZodObject) {
   return async (
-    _req: Request,
-    res: Response,
+    _req: PactServerRequest,
+    res: PactServerResponse,
     next: NextFunction,
   ): Promise<void> => {
     const originalJson = res.json;

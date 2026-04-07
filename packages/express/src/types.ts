@@ -8,9 +8,9 @@ import type {
 import type { NextFunction, Request, RequestHandler, Response } from "express";
 import type z from "zod/v4";
 
-// --- Internal request type (carries the _routepact namespace) ----------------
+// --- Extended request/response types -------------------------------------------
 
-export interface RoutePactRequest extends Request {
+export interface PactServerRequest extends Request {
   /**
    * Internal namespace used by routepact to pass typed data (body, params,
    * query, middleware additions) between middleware and the route handler
@@ -24,30 +24,29 @@ export interface RoutePactRequest extends Request {
   };
 }
 
-// --- Typed response -----------------------------------------------------------
+export type PactServerRequestHandler = (
+  req: PactServerRequest,
+  res: PactServerResponse,
+  next: NextFunction,
+) => Promise<void> | void;
 
-export interface TypedResponse<TBody> extends Response {
+export interface TypedServerResponse<TBody> extends Response {
   json: (body: TBody) => this;
 }
 
-export type PactServerResponse<TPact extends AnyRoutePact> = TypedResponse<
-  TPact extends { response: z.ZodType<unknown> }
-    ? z.infer<TPact["response"]>
-    : never
->;
+export type PactServerResponse<TPact extends AnyRoutePact = AnyRoutePact> =
+  TypedServerResponse<
+    TPact extends { response?: z.ZodObject }
+      ? z.infer<TPact["response"]>
+      : never
+  >;
 
 // --- Endpoint middlewares ------------------------------------------------------
-
-export type EndpointMiddlewareRequestHandler = (
-  req: RoutePactRequest,
-  res: Response,
-  next: NextFunction,
-) => Promise<void> | void;
 
 export interface EndpointMiddleware<TAdds extends object = object> {
   _type: "endpoint";
   _adds?: TAdds;
-  handler: EndpointMiddlewareRequestHandler;
+  handler: PactServerRequestHandler;
 }
 
 export type MergeMiddlewares<T extends readonly EndpointMiddleware[]> =
@@ -62,8 +61,8 @@ export type MergeMiddlewares<T extends readonly EndpointMiddleware[]> =
       {};
 
 export type EndpointMiddlewareHandler<TAdds extends object> = (
-  req: RoutePactRequest,
-  res: Response,
+  req: PactServerRequest,
+  res: PactServerResponse,
   next: NextFunction,
 ) => Promise<TAdds | undefined> | TAdds | undefined;
 
@@ -75,7 +74,7 @@ export type EndpointMiddlewareHandler<TAdds extends object> = (
  * - `body`        - parsed & validated request body (null when no request schema)
  * - `params`      - path parameters extracted from the URL
  * - `query`       - parsed & validated query parameters
- * - `extensions` - typed additions returned by endpoint middlewares
+ * - `extensions`  - typed additions returned by endpoint middlewares
  * - `req`         - raw Express Request (headers, cookies, etc.)
  * - `res`         - raw Express Response (status codes, redirects, etc.)
  * - `next`        - Express NextFunction (pass errors, call next middleware)

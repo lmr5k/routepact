@@ -1,10 +1,15 @@
-import { exhaustiveGuard, type HttpMethod } from "@routepact/core";
+import {
+  type AnyRoutePact,
+  exhaustiveGuard,
+  type HttpMethod,
+} from "@routepact/core";
 import express, { type RequestHandler, type Router } from "express";
 import type {
   AnyRouteEndpoint,
-  EndpointMiddlewareRequestHandler,
+  PactHandlerContext,
+  PactServerRequest,
+  PactServerRequestHandler,
   RouteGroup,
-  RoutePactRequest,
   RouterConfig,
   RouterOptions,
 } from "./types.js";
@@ -38,8 +43,10 @@ function isEndpointMiddleware(
   );
 }
 
-function buildMiddlewareChain(endpoint: AnyRouteEndpoint): RequestHandler[] {
-  const middlewares: RequestHandler[] = [];
+function buildMiddlewareChain(
+  endpoint: AnyRouteEndpoint,
+): PactServerRequestHandler[] {
+  const middlewares: PactServerRequestHandler[] = [];
 
   for (const middleware of endpoint.middlewares ?? []) {
     if (isEndpointMiddleware(middleware)) {
@@ -49,7 +56,7 @@ function buildMiddlewareChain(endpoint: AnyRouteEndpoint): RequestHandler[] {
     }
   }
 
-  middlewares.push((req: RoutePactRequest, _res, next) => {
+  middlewares.push((req: PactServerRequest, _res, next) => {
     req._routepact ??= {};
     req._routepact.params = Object.fromEntries(
       Object.entries(req.params).filter(
@@ -76,9 +83,7 @@ function buildMiddlewareChain(endpoint: AnyRouteEndpoint): RequestHandler[] {
   return middlewares;
 }
 
-function wrapHandler(
-  endpoint: AnyRouteEndpoint,
-): EndpointMiddlewareRequestHandler {
+function wrapHandler(endpoint: AnyRouteEndpoint): PactServerRequestHandler {
   return async (req, res, next) => {
     try {
       const { body, params, query, extensions } = req._routepact ?? {};
@@ -92,9 +97,9 @@ function wrapHandler(
         req,
         res,
         next,
-      };
+      } as PactHandlerContext<AnyRoutePact>;
 
-      const result = await (endpoint.handler as (ctx: unknown) => unknown)(ctx);
+      const result = await endpoint.handler(ctx);
 
       if (result !== undefined && !res.headersSent) {
         res.json(result);

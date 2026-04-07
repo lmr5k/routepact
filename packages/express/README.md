@@ -51,7 +51,7 @@ const createPost = defineEndpoint({
 | `query`       | inferred from `query`     | Validated query parameters. `never` if the pact has no query schema.            |
 | `extensions`  | merged middleware returns | Typed object containing all additions returned by endpoint middlewares. `{}` if none. |
 | `req`         | `Request`                 | Raw Express request - use for headers, cookies, IP, etc.                        |
-| `res`         | `TypedResponse<TBody>`    | Express response with `json()` typed to the pact's response schema.             |
+| `res`         | `TypedServerResponse<TBody>` | Express response with `json()` typed to the pact's response schema.          |
 | `next`        | `NextFunction`            | Express next function - use to forward errors to your error handler.            |
 
 ```ts
@@ -273,7 +273,9 @@ app.use((err, req, res, next) => {
 | `RequestValidationError`                      | Extends `ValidationError` - thrown on bad request body or query (400)      |
 | `ResponseValidationError`                     | Extends `ValidationError` - thrown on bad response body (500)              |
 | `PactHandlerContext<TPact, TMiddlewares>`     | The typed context object passed to every handler - middleware additions are under `.extensions` |
-| `TypedResponse<TBody>`                        | Express `Response` with `json()` narrowed to `TBody`                       |
+| `TypedServerResponse<TBody>`                  | Express `Response` with `json()` narrowed to `TBody`                       |
+| `PactServerRequest`                           | Express `Request` extended with the `_routepact` namespace                 |
+| `PactServerRequestHandler`                    | Request handler using `PactServerRequest` and `PactServerResponse`         |
 | `PactServerResponse<TPact>`                   | `TypedResponse` specialised for a pact's response schema                   |
 | `EndpointMiddleware<TAdds>`                   | A middleware that augments the handler context with `TAdds`                |
 | `RouteEndpoint<TPact, TMiddlewares>`          | Full endpoint type including handler and middlewares                       |

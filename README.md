@@ -16,7 +16,7 @@ Type-safe, spec-driven route pipeline for Express + ky apps. Define a route once
 2. **Register it on the server** using `defineEndpoint` and `createRouter` from `@routepact/express`
 3. **Call it from the client** using `createRequest` from `@routepact/client`
 
-TypeScript enforces that the handler response type, request validation schema, and client return type all stay in sync with the pact.
+TypeScript enforces that the handler response type, request validation schema, and client return type all stay in sync with the pact. All validation schemas must be `z.object(...)` - routepact is opinionated that request bodies, responses, and query parameters are always objects.
 
 ## Installation
 

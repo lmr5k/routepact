@@ -64,7 +64,7 @@ describe("createRequestValidationMiddleware", () => {
       parse: () => {
         throw new TypeError("unexpected");
       },
-    } as unknown as z.ZodType;
+    } as unknown as z.ZodObject;
     const middleware = createRequestValidationMiddleware(badSchema);
     const req = { body: {}, _routepact: { body: {} } };
     const next = makeNext();

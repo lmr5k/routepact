@@ -141,7 +141,6 @@ describe("createRouter - HTTP requests", () => {
     });
 
     const res = await supertest(makeApp(router)).get("/api/v1/users/42");
-    console.log(res);
 
     expect(res.status).toBe(200);
     expect(res.body.name).toBe("42");

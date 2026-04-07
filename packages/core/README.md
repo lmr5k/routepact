@@ -75,9 +75,11 @@ export const PostPacts = {
 
 | Field      | Required for                    | Description                                                       |
 | ---------- | ------------------------------- | ----------------------------------------------------------------- |
-| `request`  | Only for `post`, `patch`, `put` | Zod schema for `req.body` on the server                           |
-| `response` | Optional                        | Zod schema for the full response body sent via `res.json(...)`    |
-| `query`    | Optional                        | Zod schema for query parameters - typed on both server and client |
+| `request`  | Only for `post`, `patch`, `put` | Zod object schema for `req.body` on the server                    |
+| `response` | Optional                        | Zod object schema for the full response body sent via `res.json(...)` |
+| `query`    | Optional                        | Zod object schema for query parameters - typed on both server and client |
+
+All validation schemas must be `z.object(...)` - routepact is opinionated that request bodies, responses, and query parameters are always objects. Primitive or array schemas (e.g. `z.string()`, `z.array(...)`) are not supported at the pact level.
 
 ## Path parameters
 
