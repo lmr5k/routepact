@@ -1,0 +1,14 @@
+{
+  "name": "@routepact/tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -b",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@routepact/core": "*",
+    "@routepact/express": "*",
+    "@routepact/client": "*"
+  }
+}

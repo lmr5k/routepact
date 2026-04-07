@@ -1,12 +1,10 @@
 {
   "name": "routepact",
   "private": true,
-  "workspaces": [
-    "packages/*"
-  ],
+  "workspaces": ["packages/*", "tests"],
   "scripts": {
-    "test": "vitest run",
-    "build": "npm run build --workspaces",
+    "test": "npm run build && npm -w tests run build && npm -w tests run test",
+    "build": "npm -w @routepact/core -w @routepact/express -w @routepact/client run build",
     "build:core": "npm -w @routepact/core run build",
     "build:express": "npm -w @routepact/express run build",
     "build:client": "npm -w @routepact/client run build",
