@@ -109,7 +109,11 @@ export type RouteEndpoint<
    */
   handler: (
     ctx: PactHandlerContext<TPact, TMiddlewares>,
-  ) => PactResponse<TPact> | void | Promise<PactResponse<TPact> | void>;
+  ) =>
+    | PactResponse<TPact>
+    | void
+    | Promise<PactResponse<TPact>>
+    | Promise<void>;
 };
 
 export type AnyRouteEndpoint = RouteEndpoint<
