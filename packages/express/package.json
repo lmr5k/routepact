@@ -21,7 +21,7 @@
     "dev": "tsc -b --watch"
   },
   "dependencies": {
-    "@routepact/core": "^0.1.12"
+    "@routepact/core": "0.1.13"
   },
   "publishConfig": {
     "access": "public"
