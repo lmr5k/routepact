@@ -18,7 +18,7 @@ export function exhaustiveGuard(_value: never): never {
  * appending a query string. Path param values are URL-encoded automatically.
  * Throws if a required path parameter is missing from `options.params`.
  */
-export function buildEndpoint<TPact extends AnyRoutePact>(
+export function buildEndpointUrl<TPact extends AnyRoutePact>(
   pact: TPact,
   options?: RouteOptions<TPact>,
 ): string {
@@ -54,7 +54,7 @@ export function buildEndpoint<TPact extends AnyRoutePact>(
  */
 export function definePact<
   const TPath extends string,
-  TMethod extends HttpMethod,
+  const TMethod extends HttpMethod,
   TValidation extends AnyRouteValidation,
 >(
   pact: RoutePact<TPath, TMethod, TValidation>,

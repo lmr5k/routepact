@@ -147,7 +147,7 @@ describe("RouteEndpoint handler", () => {
 
     defineEndpoint({
       pact: getPact,
-      middlewares: [withUser] as const,
+      middlewares: [withUser],
       handler: (ctx) => {
         expectTypeOf(ctx.extensions).toExtend<{
           user: { id: string };
@@ -177,7 +177,7 @@ describe("AnyRouteEndpoint assignability", () => {
 
     const endpointWithMiddleware = defineEndpoint({
       pact: getPact,
-      middlewares: [withUser] as const,
+      middlewares: [withUser],
       handler: () => ({ id: "1", name: "Alice" }),
     });
 

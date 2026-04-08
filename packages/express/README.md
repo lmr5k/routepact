@@ -181,7 +181,7 @@ const withUser = createEndpointMiddleware(async (req) => {
 
 const createPost = defineEndpoint({
   pact: PostPacts.create,
-  middlewares: [withUser] as const, // `as const` needed to preserve tuple type
+  middlewares: [withUser],
   handler: async ({ body, extensions }) => {
     // extensions.user is typed as User - no casting needed
     return db.posts.insert({ ...body, authorId: extensions.user.id });
@@ -194,7 +194,7 @@ Multiple middlewares are supported and their added types are merged:
 ```ts
 const getPost = defineEndpoint({
   pact: PostPacts.getById,
-  middlewares: [withUser, withRateLimit] as const,
+  middlewares: [withUser, withRateLimit],
   handler: async ({ params, extensions }) => {
     // extensions has both .user (from withUser) and .rateLimit (from withRateLimit)
   },

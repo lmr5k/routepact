@@ -1,6 +1,6 @@
 import {
   type AnyRoutePact,
-  buildEndpoint,
+  buildEndpointUrl,
   exhaustiveGuard,
   type PactResponse,
   type RouteOptionsRequired,
@@ -26,7 +26,7 @@ export function createRequest(apiInstance: KyInstance, baseUrl: string) {
       ? [options: ClientRequestOptions<TPact>]
       : [options?: ClientRequestOptions<TPact>]
   ): Promise<PactResponse<TPact>> => {
-    const endpoint = `${baseUrl}${buildEndpoint(pact, options)}`;
+    const endpoint = `${baseUrl}${buildEndpointUrl(pact, options)}`;
 
     if (pact.request && options?.payload !== undefined) {
       pact.request.parse(options.payload);

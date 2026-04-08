@@ -201,7 +201,7 @@ describe("createRouter - HTTP requests", () => {
           endpoints: [
             defineEndpoint({
               pact: getUsersPact,
-              middlewares: [authMiddleware] as const,
+              middlewares: [authMiddleware],
               handler: (ctx) => ({ name: ctx.extensions.userId }),
             }),
           ],

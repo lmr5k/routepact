@@ -18,7 +18,7 @@ import type {
  */
 export function defineEndpoint<
   TPact extends AnyRoutePact,
-  TMiddlewares extends readonly EndpointMiddleware[] = [],
+  const TMiddlewares extends readonly EndpointMiddleware[] = [],
 >(
   config: RouteEndpoint<TPact, TMiddlewares>,
 ): RouteEndpoint<TPact, TMiddlewares> {
@@ -31,7 +31,7 @@ export function defineEndpoint<
  * @example
  * const userRouteGroup = defineRouteGroup({
  *  description: "User management routes",
- *  middlewares: [] as const,
+ *  middlewares: [],
  *  endpoints: [
  *    createEndpoint({
  *      pact: UserPacts.getById,

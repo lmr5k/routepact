@@ -9,12 +9,12 @@ import z from "zod/v4";
 
 const simplePact = definePact({
   path: "/users",
-  method: "get" as const,
+  method: "get",
 });
 
 const pactWithSchemas = definePact({
   path: "/users/:id",
-  method: "post" as const,
+  method: "post",
   request: z.object({ name: z.string() }),
   response: z.object({ id: z.string() }),
   params: z.object({ id: z.string() }),
@@ -51,7 +51,7 @@ describe("createEndpoint", () => {
     const middleware = createEndpointMiddleware(() => ({ userId: "123" }));
     const config = {
       pact: simplePact,
-      middlewares: [middleware] as const,
+      middlewares: [middleware],
       handler,
     };
     const result = defineEndpoint(config);
