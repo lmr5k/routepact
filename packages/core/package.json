@@ -20,12 +20,6 @@
     "build": "tsc -b",
     "dev": "tsc -b --watch"
   },
-  "peerDependencies": {
-    "zod": ">=4.0.0"
-  },
-  "devDependencies": {
-    "zod": "4.1.7"
-  },
   "publishConfig": {
     "access": "public"
   },

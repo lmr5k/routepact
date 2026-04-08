@@ -1,10 +1,14 @@
-import type z from "zod/v4";
+import type { StandardSchemaV1 } from "@routepact/core";
 
 export class ValidationError extends Error {
   readonly status: number;
-  override readonly cause: z.ZodError;
+  override readonly cause: readonly StandardSchemaV1.Issue[];
 
-  constructor(message: string, status: number, cause: z.ZodError) {
+  constructor(
+    message: string,
+    status: number,
+    cause: readonly StandardSchemaV1.Issue[],
+  ) {
     super(message);
     this.name = "ValidationError";
     this.status = status;
@@ -13,14 +17,14 @@ export class ValidationError extends Error {
 }
 
 export class RequestValidationError extends ValidationError {
-  constructor(cause: z.ZodError) {
+  constructor(cause: readonly StandardSchemaV1.Issue[]) {
     super("Request validation failed", 400, cause);
     this.name = "RequestValidationError";
   }
 }
 
 export class ResponseValidationError extends ValidationError {
-  constructor(cause: z.ZodError) {
+  constructor(cause: readonly StandardSchemaV1.Issue[]) {
     super("Response validation failed", 500, cause);
     this.name = "ResponseValidationError";
   }

@@ -1,4 +1,8 @@
-import type z from "zod/v4";
+import type { StandardSchemaV1 } from "./standard-schema.js";
+
+// --- Standard-Schema alias ------------------------------------------------
+
+export type StandardSchemaObject = StandardSchemaV1<Record<string, unknown>>;
 
 // --- Primitives -----------------------------------------------------------
 
@@ -8,9 +12,9 @@ export type QueryParam = Record<string, string | number | boolean | undefined>;
 // --- Pact definition ------------------------------------------------------
 
 export type AnyRouteValidation = {
-  response?: z.ZodObject;
-  request?: z.ZodObject;
-  query?: z.ZodObject;
+  response?: StandardSchemaObject;
+  request?: StandardSchemaObject;
+  query?: StandardSchemaObject;
 };
 
 export type RoutePact<
@@ -40,22 +44,34 @@ export type ExpectedParams<T extends string> = {
 // --- Inferred types -----------------------------------------------------------
 
 export type PactRequest<TPact extends AnyRoutePact> =
-  TPact["request"] extends z.ZodObject ? z.infer<TPact["request"]> : never;
+  TPact["request"] extends StandardSchemaObject
+    ? StandardSchemaV1.InferOutput<TPact["request"]>
+    : never;
 
 export type PactInputRequest<TPact extends AnyRoutePact> =
-  TPact["request"] extends z.ZodObject ? z.input<TPact["request"]> : never;
+  TPact["request"] extends StandardSchemaObject
+    ? StandardSchemaV1.InferInput<TPact["request"]>
+    : never;
 
 export type PactParams<TPact extends AnyRoutePact> =
   HasParams<TPact["path"]> extends true ? ExpectedParams<TPact["path"]> : never;
 
 export type PactQuery<TPact extends AnyRoutePact> =
-  TPact["query"] extends z.ZodObject ? z.infer<TPact["query"]> : never;
+  TPact["query"] extends StandardSchemaObject
+    ? StandardSchemaV1.InferOutput<TPact["query"]>
+    : never;
 
 export type PactInputQuery<TPact extends AnyRoutePact> =
-  TPact["query"] extends z.ZodObject ? z.input<TPact["query"]> : never;
+  TPact["query"] extends StandardSchemaObject
+    ? StandardSchemaV1.InferInput<TPact["query"]>
+    : never;
 
-export type PactResponse<TPact extends AnyRoutePact> =
-  TPact["response"] extends z.ZodObject ? z.infer<TPact["response"]> : never;
+export type PactResponse<
+  TPact extends AnyRoutePact,
+  TFallback = never,
+> = TPact["response"] extends StandardSchemaObject
+  ? StandardSchemaV1.InferOutput<TPact["response"]>
+  : TFallback;
 
 // --- Route options (params / payload / query) for clients -----------------------------
 
@@ -80,13 +96,13 @@ export type PayloadOption<TPact extends AnyRoutePact> = TPact["method"] extends
   | "post"
   | "patch"
   | "put"
-  ? TPact["request"] extends z.ZodObject
+  ? TPact["request"] extends StandardSchemaObject
     ? { payload: PactInputRequest<TPact> }
     : { payload?: never }
   : { payload?: never };
 
 export type QueryOption<TPact extends AnyRoutePact> =
-  TPact["query"] extends z.ZodObject
+  TPact["query"] extends StandardSchemaObject
     ? // biome-ignore lint/complexity/noBannedTypes: only make query required if one required query exists
       {} extends RequiredOnly<PactInputQuery<TPact>>
       ? { query?: PactInputQuery<TPact> }

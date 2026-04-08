@@ -25,11 +25,17 @@ export function createRequest(apiInstance: KyInstance, baseUrl: string) {
     ...[options]: RouteOptionsRequired<TPact> extends true
       ? [options: ClientRequestOptions<TPact>]
       : [options?: ClientRequestOptions<TPact>]
-  ): Promise<PactResponse<TPact>> => {
+  ): Promise<PactResponse<TPact, undefined>> => {
     const endpoint = `${baseUrl}${buildEndpointUrl(pact, options)}`;
 
     if (pact.request && options?.payload !== undefined) {
-      pact.request.parse(options.payload);
+      const validationResult = await pact.request["~standard"].validate(
+        options.payload,
+      );
+
+      if (validationResult.issues) {
+        throw new ClientValidationError("request", validationResult.issues);
+      }
     }
 
     const responseSchema = pact.response;
@@ -71,16 +77,16 @@ export function createRequest(apiInstance: KyInstance, baseUrl: string) {
       );
     }
 
-    if (!responseSchema) {
-      return undefined as PactResponse<TPact>;
+    if (responseSchema === undefined) {
+      return undefined as PactResponse<TPact, undefined>;
     }
 
     const data = await httpResponse.json<unknown>();
-    const parseResult = responseSchema.safeParse(data);
-    if (!parseResult.success) {
-      throw new ClientValidationError("response", parseResult.error);
+    const validationResult = await responseSchema["~standard"].validate(data);
+    if (validationResult.issues) {
+      throw new ClientValidationError("response", validationResult.issues);
     }
 
-    return parseResult.data as PactResponse<TPact>;
+    return validationResult.value as PactResponse<TPact>;
   };
 }
