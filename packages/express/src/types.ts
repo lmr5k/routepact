@@ -4,9 +4,10 @@ import type {
   PactQuery,
   PactRequest,
   PactResponse,
+  StandardSchemaObject,
+  StandardSchemaV1,
 } from "@routepact/core";
 import type { NextFunction, Request, RequestHandler, Response } from "express";
-import type z from "zod/v4";
 
 // --- Extended request/response types -------------------------------------------
 
@@ -36,8 +37,10 @@ export interface TypedServerResponse<TBody> extends Response {
 
 export type PactServerResponse<TPact extends AnyRoutePact = AnyRoutePact> =
   TypedServerResponse<
-    TPact extends { response?: z.ZodObject }
-      ? z.infer<TPact["response"]>
+    TPact extends { response?: StandardSchemaObject }
+      ? TPact["response"] extends StandardSchemaObject
+        ? StandardSchemaV1.InferOutput<TPact["response"]>
+        : unknown
       : never
   >;
 

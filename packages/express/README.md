@@ -5,15 +5,21 @@ Express adapter for `@routepact/core` pacts. Provides type-safe endpoint builder
 ## Installation
 
 ```bash
-npm install @routepact/express @routepact/core express zod
+npm install @routepact/express @routepact/core express
 npm install -D @types/express
+```
+
+You also need a schema library that implements the [Standard Schema](https://standardschema.dev/) interface (e.g. Zod, Valibot, ArkType) for defining your pacts. Examples below use Zod but any Standard Schema-compatible library works.
+
+```bash
+npm install zod    # or valibot, arktype, etc.
 ```
 
 ## Core concepts
 
 ### `defineEndpoint`
 
-Wraps a handler with a pact. Instead of receiving the raw Express `req`/`res`, the handler receives a typed **context object** whose types are inferred directly from the pact's Zod schemas.
+Wraps a handler with a pact. Instead of receiving the raw Express `req`/`res`, the handler receives a typed **context object** whose types are inferred directly from the pact's schemas.
 
 ```ts
 import { defineEndpoint } from "@routepact/express";
@@ -64,7 +70,7 @@ const getPostById = defineEndpoint({
 });
 
 const listPosts = defineEndpoint({
-  pact: PostPacts.list, // has query: z.object({ page: z.string().optional() })
+  pact: PostPacts.list, // has query schema with optional page field
   handler: ({ query }) => {
     // query is typed as { page?: string }
     return db.posts.list({ page: query.page });
@@ -203,7 +209,7 @@ const getPost = defineEndpoint({
 
 ## Validation middleware
 
-Request and response validation is applied automatically when a pact has the corresponding Zod schemas. You don't need to call these manually unless you want to use them outside of `createRouter`.
+Request and response validation is applied automatically when a pact has the corresponding schemas. You don't need to call these manually unless you want to use them outside of `createRouter`.
 
 ```ts
 import {
@@ -232,7 +238,7 @@ When validation fails, the middleware calls `next(error)` with one of these:
 | `RequestValidationError`  | 400    | `req.body` or `req.query` fails validation |
 | `ResponseValidationError` | 500    | `res.json(...)` fails the response schema  |
 
-Both expose a `cause` property with the raw `ZodError`. Register an error handler in your Express app to format them:
+Both expose a `cause` property with the Standard Schema issues array. Register an error handler in your Express app to format them:
 
 ```ts
 import {
@@ -245,10 +251,10 @@ app.use((err, req, res, next) => {
   if (err instanceof RequestValidationError) {
     return res
       .status(400)
-      .json({ message: "Invalid request", errors: err.cause.errors });
+      .json({ message: "Invalid request", errors: err.cause });
   }
   if (err instanceof ResponseValidationError) {
-    console.error("Response validation failed:", err.cause.errors);
+    console.error("Response validation failed:", err.cause);
     return res.status(500).json({ message: "Internal server error" });
   }
   // Or catch any validation error regardless of type:
@@ -269,7 +275,7 @@ app.use((err, req, res, next) => {
 | `createRouter(config, options?)`              | Builds a versioned Express router                                          |
 | `createRequestValidationMiddleware(schema)`   | Validates `req.body` and stores result in handler context as `body`        |
 | `createResponseValidationMiddleware(schema?)` | Validates `res.json(...)` output before sending                            |
-| `ValidationError`                             | Base class for all validation errors - has `status` and `cause: ZodError`  |
+| `ValidationError`                             | Base class for all validation errors - has `status` and `cause: StandardSchemaV1.Issue[]` |
 | `RequestValidationError`                      | Extends `ValidationError` - thrown on bad request body or query (400)      |
 | `ResponseValidationError`                     | Extends `ValidationError` - thrown on bad response body (500)              |
 | `PactHandlerContext<TPact, TMiddlewares>`     | The typed context object passed to every handler - middleware additions are under `.extensions` |

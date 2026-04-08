@@ -5,7 +5,13 @@ ky-based HTTP client for `@routepact/core` pacts. Pass a pact and get back a ful
 ## Installation
 
 ```bash
-npm install @routepact/client @routepact/core ky zod
+npm install @routepact/client @routepact/core ky
+```
+
+You also need a schema library that implements the [Standard Schema](https://standardschema.dev/) interface (e.g. Zod, Valibot, ArkType) for defining your pacts. Examples below use Zod but any Standard Schema-compatible library works.
+
+```bash
+npm install zod    # or valibot, arktype, etc.
 ```
 
 ## Setup
@@ -59,7 +65,7 @@ await request(PostPacts.delete, { params: { id: "abc" } });
 
 ## Query parameters
 
-Query parameters are typed from the pact's `query` Zod schema. If the schema has required fields, TypeScript will require `query` at the call site:
+Query parameters are typed from the pact's `query` schema. If the schema has required fields, TypeScript will require `query` at the call site:
 
 ```ts
 // pact defined with: query: z.object({ page: z.string().optional(), sort: z.string() })
@@ -108,7 +114,7 @@ const post = await request(PostPacts.getById, {
 
 ## Response validation
 
-If the pact defines a `response` Zod schema, the client validates the data before returning it. If validation fails, a `ClientValidationError` is thrown:
+If the pact defines a `response` schema, the client validates the data before returning it. If validation fails, a `ClientValidationError` is thrown:
 
 ```ts
 import { ClientValidationError } from "@routepact/client";
@@ -119,7 +125,7 @@ try {
   });
 } catch (err) {
   if (err instanceof ClientValidationError) {
-    console.error(err.cause); // raw ZodError
+    console.error(err.cause); // Standard Schema issues array
   }
 }
 ```
@@ -159,7 +165,7 @@ Returns an async function with the signature:
 - `options.payload` - required for `post`, `patch`, `put` when the pact has a `request` schema
 - `options.query` - typed from the pact's `query` schema; required if the schema has required fields
 - `options.hooks` - optional ky hooks for this specific request
-- Returns `PactResponse<TPact>` - `z.infer<response>` when a response schema is defined, `never` otherwise
+- Returns `PactResponse<TPact>` - the schema's output type when a response schema is defined, `undefined` otherwise
 
 ## Type reference
 

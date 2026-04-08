@@ -8,7 +8,7 @@ Type-safe, spec-driven route pipeline for Express + ky apps. Define a route once
 | ------------------------------------------ | -------------------------------------------------------------------------- |
 | [`@routepact/core`](./packages/core)       | Shared types, pact definitions, and utilities                              |
 | [`@routepact/express`](./packages/express) | Express adapter - endpoint builders, validation middleware, router setup   |
-| [`@routepact/client`](./packages/client)   | ky-based HTTP client - validates responses against your pact's Zod schemas |
+| [`@routepact/client`](./packages/client)   | ky-based HTTP client - validates responses against your pact's schemas     |
 
 ## How it works
 
@@ -16,15 +16,18 @@ Type-safe, spec-driven route pipeline for Express + ky apps. Define a route once
 2. **Register it on the server** using `defineEndpoint` and `createRouter` from `@routepact/express`
 3. **Call it from the client** using `createRequest` from `@routepact/client`
 
-TypeScript enforces that the handler response type, request validation schema, and client return type all stay in sync with the pact. All validation schemas must be `z.object(...)` - routepact is opinionated that request bodies, responses, and query parameters are always objects.
+TypeScript enforces that the handler response type, request validation schema, and client return type all stay in sync with the pact. Schemas must implement the [Standard Schema](https://standardschema.dev/) interface - use any compatible library (Zod, Valibot, ArkType, etc.). All validation schemas must describe object types - routepact is opinionated that request bodies, responses, and query parameters are always objects.
 
 ## Installation
 
 ```bash
 # Install the packages you need
-npm install @routepact/core zod
+npm install @routepact/core
 npm install @routepact/express express
 npm install @routepact/client ky
+
+# Plus a Standard Schema-compatible validation library
+npm install zod    # or valibot, arktype, etc.
 ```
 
 ## Quick example

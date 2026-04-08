@@ -5,12 +5,18 @@ Shared types and utilities for defining type-safe route pacts. This package is t
 ## Installation
 
 ```bash
-npm install @routepact/core zod
+npm install @routepact/core
+```
+
+You also need a schema library that implements the [Standard Schema](https://standardschema.dev/) interface (e.g. Zod, Valibot, ArkType). Examples below use Zod but any Standard Schema-compatible library works.
+
+```bash
+npm install zod    # or valibot, arktype, etc.
 ```
 
 ## Defining a pact
 
-A pact describes a single endpoint: its path, HTTP method, and optional Zod schemas for the request body, response body, query parameters, path parameters, and response metadata.
+A pact describes a single endpoint: its path, HTTP method, and optional validation schemas for the request body, response body, query parameters, path parameters, and response metadata. Schemas must implement the [Standard Schema](https://standardschema.dev/) interface.
 
 Use `definePact` to get full type inference while keeping literal types (exact path strings, method literals):
 
@@ -75,11 +81,11 @@ export const PostPacts = {
 
 | Field      | Required for                    | Description                                                       |
 | ---------- | ------------------------------- | ----------------------------------------------------------------- |
-| `request`  | Only for `post`, `patch`, `put` | Zod object schema for `req.body` on the server                    |
-| `response` | Optional                        | Zod object schema for the full response body sent via `res.json(...)` |
-| `query`    | Optional                        | Zod object schema for query parameters - typed on both server and client |
+| `request`  | Only for `post`, `patch`, `put` | Object schema for `req.body` on the server                        |
+| `response` | Optional                        | Object schema for the full response body sent via `res.json(...)` |
+| `query`    | Optional                        | Object schema for query parameters - typed on both server and client |
 
-All validation schemas must be `z.object(...)` - routepact is opinionated that request bodies, responses, and query parameters are always objects. Primitive or array schemas (e.g. `z.string()`, `z.array(...)`) are not supported at the pact level.
+All validation schemas must describe object types (e.g. `z.object(...)` in Zod) - routepact is opinionated that request bodies, responses, and query parameters are always objects. Primitive or array schemas are not supported at the pact level.
 
 ## Path parameters
 
@@ -97,7 +103,7 @@ On the server, `ctx.params` is automatically populated from the URL and typed as
 
 ## Query parameters
 
-Add a `query` Zod schema to make query parameters type-safe on both server and client. If any field in the schema is required, TypeScript will require the `query` option at the call site:
+Add a `query` schema to make query parameters type-safe on both server and client. If any field in the schema is required, TypeScript will require the `query` option at the call site:
 
 ```ts
 const list = definePact({
@@ -116,7 +122,7 @@ await request(list, { query: { sort: "createdAt" } });
 | ----------------------------- | ------------------------------------------------------------------------------------------------- |
 | `RoutePact`                   | Generic type for a single pact definition                                                         |
 | `AnyRoutePact`                | Widened pact type - used internally and in package integrations                                   |
-| `AnyRouteValidation`          | The set of optional Zod schemas that can be attached to a pact                                    |
+| `AnyRouteValidation`          | The set of optional Standard Schema-compatible schemas that can be attached to a pact             |
 | `HttpMethod`                  | `"get" \| "post" \| "patch" \| "put" \| "delete"`                                                 |
 | `RouteOptions<TPact>`         | Inferred call-site options (params, payload, query) for a pact                                    |
 | `RouteOptionsRequired<TPact>` | `true` if options are required (pact has params or a request schema)                              |
@@ -126,6 +132,6 @@ await request(list, { query: { sort: "createdAt" } });
 | `PactParams<TPact>`           | Inferred path parameter record - `never` if the path has no `:param` segments                     |
 | `PactQuery<TPact>`            | Inferred output type of query parameters - `never` if the pact has no `query` schema              |
 | `PactInputQuery<TPact>`       | Inferred input type of query parameters (before transforms) - `never` if no `query` schema        |
-| `PactResponse<TPact>`         | Inferred response type - `z.infer<response>` when a response schema is defined, `never` otherwise |
+| `PactResponse<TPact>`         | Inferred response type - the schema's output type when a response schema is defined, `never` otherwise |
 | `ExtractParams<TPath>`        | Extracts parameter names from a path string                                                       |
 | `ExpectedParams<TPath>`       | Maps extracted param names to `string` values                                                     |
