@@ -77,7 +77,7 @@ export function createRequest(apiInstance: KyInstance, baseUrl: string) {
       );
     }
 
-    if (responseSchema === undefined) {
+    if (!responseSchema) {
       return undefined as PactResponse<TPact, undefined>;
     }
 
