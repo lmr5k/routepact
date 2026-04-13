@@ -10,7 +10,6 @@ import type {
   CoreRouteEndpoint,
   CoreRouteGroup,
   CoreRouterConfig,
-  MergeMiddlewares,
 } from "@routepact/core";
 import type { Context, MiddlewareHandler, Next } from "hono";
 
@@ -43,8 +42,6 @@ export type HonoExtendingMiddlewareHandler<TAdds extends object> = (
  */
 export type HonoExtendingMiddleware<TAdds extends object = object> =
   CoreExtendingMiddleware<TAdds, MiddlewareHandler>;
-
-export type { MergeMiddlewares };
 
 // --- Framework context (not exported — used only to build the aliases below) ---
 

@@ -10,7 +10,6 @@ import type {
   CoreRouteEndpoint,
   CoreRouteGroup,
   CoreRouterConfig,
-  MergeMiddlewares,
   StandardSchemaObject,
   StandardSchemaV1,
 } from "@routepact/core";

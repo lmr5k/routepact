@@ -2,6 +2,7 @@ import {
   type AnyRoutePact,
   definePact,
   definePactGroup,
+  type MergeMiddlewares,
   type PactResponse,
 } from "@routepact/core";
 import {
@@ -10,7 +11,6 @@ import {
   defineRouteGroup,
   type HonoExtendingMiddleware,
   type HonoPactHandlerContext,
-  type MergeMiddlewares,
 } from "@routepact/hono";
 import type { Context } from "hono";
 import { describe, expectTypeOf, it } from "vitest";

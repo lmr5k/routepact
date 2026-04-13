@@ -220,7 +220,9 @@ describe("createRouter - HTTP requests", () => {
         defineRouteGroup(GetUserPacts, (on) => ({
           getById: on.getById({
             middlewares: [extendingMiddleware, honoMiddleware],
-            handler: (ctx) => ({ name: ctx.extensions.userId }),
+            handler: (ctx) => {
+              ctx.c.json({ name: ctx.extensions.userId }, 201);
+            },
           }),
         })),
       ],
