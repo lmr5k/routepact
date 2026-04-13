@@ -35,9 +35,9 @@ npm install zod    # or valibot, arktype, etc.
 ```ts
 // shared/pacts/user.pact.ts
 import { z } from "zod";
-import { definePact } from "@routepact/core";
+import { definePact, definePactGroup } from "@routepact/core";
 
-export const UserPacts = {
+export const UserPacts = definePactGroup({
   getById: definePact({
     method: "get",
     path: "/users/:id",
@@ -49,25 +49,32 @@ export const UserPacts = {
     request: z.object({ name: z.string() }),
     response: z.object({ id: z.string(), name: z.string() }),
   }),
-};
+});
 ```
 
 ```ts
-// server - register the endpoint
-import { defineEndpoint, createRouter } from "@routepact/express";
+// server - register the endpoints
+import { createRouter, defineRouteGroup } from "@routepact/express";
 import { UserPacts } from "../shared/pacts/user.pact";
-
-const getUserById = defineEndpoint({
-  pact: UserPacts.getById,
-  handler: ({ params }) => {
-    // params is typed as { id: string }
-    return { id: params.id, name: "Alice" };
-  },
-});
 
 export const userRouter = createRouter({
   basePath: "/api/v1",
-  routeGroups: [{ endpoints: [getUserById] }],
+  routeGroups: [
+    defineRouteGroup(UserPacts, (on) => ({
+      getById: on.getById({
+        handler: ({ params }) => {
+          // params is typed as { id: string }
+          return { id: params.id, name: "Alice" };
+        },
+      }),
+      create: on.create({
+        handler: ({ body }) => {
+          // body is typed as { name: string }
+          return { id: "1", name: body.name };
+        },
+      }),
+    })),
+  ],
 });
 ```
 

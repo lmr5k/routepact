@@ -14,17 +14,17 @@ You also need a schema library that implements the [Standard Schema](https://sta
 npm install zod    # or valibot, arktype, etc.
 ```
 
-## Defining a pact
+## Defining a pact group
 
-A pact describes a single endpoint: its path, HTTP method, and optional validation schemas for the request body, response body, query parameters, path parameters, and response metadata. Schemas must implement the [Standard Schema](https://standardschema.dev/) interface.
+A pact describes a single endpoint: its path, HTTP method, and optional validation schemas for the request body, response body, and query parameters. Schemas must implement the [Standard Schema](https://standardschema.dev/) interface.
 
-Use `definePact` to get full type inference while keeping literal types (exact path strings, method literals):
+Use `definePactGroup` to group related pacts together. The group is consumed by `defineRouteGroup` on the server, which enforces that every pact in the group has a corresponding handler implementation.
 
 ```ts
 import { z } from "zod";
-import { definePact } from "@routepact/core";
+import { definePact, definePactGroup } from "@routepact/core";
 
-export const PostPacts = {
+export const PostPacts = definePactGroup({
   list: definePact({
     method: "get",
     path: "/posts",
@@ -74,7 +74,7 @@ export const PostPacts = {
     method: "delete",
     path: "/posts/:id",
   }),
-};
+});
 ```
 
 ## Validation schemas
@@ -122,6 +122,7 @@ await request(list, { query: { sort: "createdAt" } });
 | ----------------------------- | ------------------------------------------------------------------------------------------------- |
 | `RoutePact`                   | Generic type for a single pact definition                                                         |
 | `AnyRoutePact`                | Widened pact type - used internally and in package integrations                                   |
+| `AnyPactGroup`                | `Record<string, AnyRoutePact>` - a map of named pacts                                             |
 | `AnyRouteValidation`          | The set of optional Standard Schema-compatible schemas that can be attached to a pact             |
 | `HttpMethod`                  | `"get" \| "post" \| "patch" \| "put" \| "delete"`                                                 |
 | `RouteOptions<TPact>`         | Inferred call-site options (params, payload, query) for a pact                                    |

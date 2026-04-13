@@ -38,7 +38,7 @@ const SearchUsersPacts = definePactGroup({
   }),
 });
 
-// Two separate groups with the same method + path — used for duplicate detection
+// Two separate groups with the same method + path - used for duplicate detection
 const DupPactsA = definePactGroup({
   getById: definePact({
     path: "/users/:id",
@@ -54,7 +54,7 @@ const DupPactsB = definePactGroup({
   }),
 });
 
-// Same path, different methods — verifies no false-positive duplicate detection
+// Same path, different methods - verifies no false-positive duplicate detection
 const GetAndPatchUserPacts = definePactGroup({
   get: definePact({
     path: "/users/:id",

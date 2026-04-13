@@ -17,35 +17,52 @@ npm install zod    # or valibot, arktype, etc.
 
 ## Core concepts
 
-### `defineEndpoint`
+### `defineRouteGroup`
 
-Wraps a handler with a pact. Instead of receiving the raw Express `req`/`res`, the handler receives a typed **context object** whose types are inferred directly from the pact's schemas.
+Takes a pact group and a factory function that receives per-pact builder functions (`on`). The factory must return a handler for every pact in the group - TypeScript enforces exhaustiveness. Pass an optional third argument for group-level options (middlewares, description).
 
 ```ts
-import { defineEndpoint } from "@routepact/express";
+import { defineRouteGroup } from "@routepact/express";
 import { PostPacts } from "../shared/pacts/post.pact";
 
-const createPost = defineEndpoint({
-  pact: PostPacts.create,
-  handler: async ({ body, res }) => {
-    // body is typed as { title: string; body: string } (from pact.request)
-    const post = await db.posts.insert(body);
-
-    // res.json only accepts the shape defined by PostPacts.create.response
-    res.status(201).json(post);
-  },
-});
+const postRouteGroup = defineRouteGroup(
+  PostPacts,
+  (on) => ({
+    list: on.list({
+      handler: ({ query }) => db.posts.list({ page: query.page }),
+    }),
+    getById: on.getById({
+      handler: ({ params }) => db.posts.findById(params.id),
+    }),
+    create: on.create({
+      handler: ({ body }) => db.posts.insert(body),
+    }),
+    update: on.update({
+      handler: ({ params, body }) => db.posts.update(params.id, body),
+    }),
+    delete: on.delete({
+      handler: ({ params }) => db.posts.delete(params.id),
+    }),
+  }),
+);
 ```
 
-**Returning a value** is a shorthand for `res.json(value)` - the framework calls it for you:
+**Returning a value** from the handler is a shorthand for `res.json(value)` - the framework calls it automatically:
 
 ```ts
-const createPost = defineEndpoint({
-  pact: PostPacts.create,
-  handler: async ({ body }) => {
-    return await db.posts.insert(body); // sent as res.json(post) automatically
+on.getById({
+  handler: ({ params }) => db.posts.findById(params.id), // sent as res.json(post)
+})
+```
+
+To manage the response yourself, return `void` and use `ctx.res`:
+
+```ts
+on.getById({
+  handler: ({ params, res }) => {
+    res.status(404).json({ message: "not found" });
   },
-});
+})
 ```
 
 #### Context properties
@@ -60,34 +77,15 @@ const createPost = defineEndpoint({
 | `res`         | `TypedServerResponse<TBody>` | Express response with `json()` typed to the pact's response schema.          |
 | `next`        | `NextFunction`            | Express next function - use to forward errors to your error handler.            |
 
-```ts
-const getPostById = defineEndpoint({
-  pact: PostPacts.getById, // path: "/posts/:id"
-  handler: ({ params }) => {
-    // params is typed as { id: string }
-    return db.posts.findById(params.id);
-  },
-});
-
-const listPosts = defineEndpoint({
-  pact: PostPacts.list, // has query schema with optional page field
-  handler: ({ query }) => {
-    // query is typed as { page?: string }
-    return db.posts.list({ page: query.page });
-  },
-});
-```
-
 For anything beyond body/params/query - headers, cookies, IP address, etc. - use `ctx.req`:
 
 ```ts
-const createPost = defineEndpoint({
-  pact: PostPacts.create,
+on.create({
   handler: ({ body, req }) => {
     const ip = req.ip;
     // ...
   },
-});
+})
 ```
 
 ### `createRouter`
@@ -95,22 +93,19 @@ const createPost = defineEndpoint({
 Takes a config with a `basePath` and route groups and returns an Express router mounted at that path.
 
 ```ts
-import { createRouter } from "@routepact/express";
-import {
-  createPost,
-  getPostById,
-  listPosts,
-  updatePost,
-  deletePost,
-} from "./post.endpoints";
+import { createRouter, defineRouteGroup } from "@routepact/express";
+import { PostPacts } from "../shared/pacts/post.pact";
 
 export const postRouter = createRouter({
   basePath: "/api/v1",
   routeGroups: [
-    {
-      description: "Posts",
-      endpoints: [listPosts, getPostById, createPost, updatePost, deletePost],
-    },
+    defineRouteGroup(PostPacts, (on) => ({
+      list: on.list({ handler: ({ query }) => db.posts.list({ page: query.page }) }),
+      getById: on.getById({ handler: ({ params }) => db.posts.findById(params.id) }),
+      create: on.create({ handler: ({ body }) => db.posts.insert(body) }),
+      update: on.update({ handler: ({ params, body }) => db.posts.update(params.id, body) }),
+      delete: on.delete({ handler: ({ params }) => db.posts.delete(params.id) }),
+    })),
   ],
 });
 
@@ -129,42 +124,30 @@ createRouter(config, {
 
 The router detects and throws on duplicate route registrations (`[method] path` pairs) at startup rather than silently shadowing them.
 
-### `defineRouteGroup`
-
-Helper to define a route group with full type checking before passing it to `createRouter`:
-
-```ts
-import { defineRouteGroup } from "@routepact/express";
-
-const publicRoutes = defineRouteGroup({
-  description: "Public routes",
-  endpoints: [listPosts, getPostById],
-});
-```
-
 ## Middleware
 
 ### Group middleware
 
-Apply Express middleware to every endpoint in a route group. Common use case: protecting a group of routes with an auth check.
+Apply Express middleware to every endpoint in a route group via the third argument to `defineRouteGroup`. Common use case: protecting a group of routes with an auth check.
 
 ```ts
-import { createRouter } from "@routepact/express";
+import { createRouter, defineRouteGroup } from "@routepact/express";
 import { requireAuth } from "./middlewares/auth";
-import { listPosts, createPost } from "./post.endpoints";
+import { PublicPostPacts, ProtectedPostPacts } from "../shared/pacts/post.pact";
 
 const router = createRouter({
   basePath: "/api/v1",
   routeGroups: [
-    {
-      description: "Public routes",
-      endpoints: [listPosts],
-    },
-    {
-      description: "Protected routes",
-      middlewares: [requireAuth],
-      endpoints: [createPost],
-    },
+    defineRouteGroup(PublicPostPacts, (on) => ({
+      list: on.list({ handler: () => db.posts.list() }),
+    })),
+    defineRouteGroup(
+      ProtectedPostPacts,
+      (on) => ({
+        create: on.create({ handler: ({ body }) => db.posts.insert(body) }),
+      }),
+      { middlewares: [requireAuth] },
+    ),
   ],
 });
 ```
@@ -174,7 +157,7 @@ const router = createRouter({
 Type-safe middleware that adds properties directly to the handler context. The properties returned by the middleware are merged into the context type seen by the handler.
 
 ```ts
-import { createEndpointMiddleware, defineEndpoint } from "@routepact/express";
+import { createEndpointMiddleware, defineRouteGroup } from "@routepact/express";
 import { PostPacts } from "../shared/pacts/post.pact";
 import { getSessionFromRequest } from "./auth";
 
@@ -185,26 +168,27 @@ const withUser = createEndpointMiddleware(async (req) => {
   return { user: session.user }; // TypeScript infers { user: User }
 });
 
-const createPost = defineEndpoint({
-  pact: PostPacts.create,
-  middlewares: [withUser],
-  handler: async ({ body, extensions }) => {
-    // extensions.user is typed as User - no casting needed
-    return db.posts.insert({ ...body, authorId: extensions.user.id });
-  },
-});
+defineRouteGroup(PostPacts, (on) => ({
+  create: on.create({
+    middlewares: [withUser],
+    handler: async ({ body, extensions }) => {
+      // extensions.user is typed as User - no casting needed
+      return db.posts.insert({ ...body, authorId: extensions.user.id });
+    },
+  }),
+  // ...other pacts
+}));
 ```
 
 Multiple middlewares are supported and their added types are merged:
 
 ```ts
-const getPost = defineEndpoint({
-  pact: PostPacts.getById,
+on.getById({
   middlewares: [withUser, withRateLimit],
   handler: async ({ params, extensions }) => {
     // extensions has both .user (from withUser) and .rateLimit (from withRateLimit)
   },
-});
+})
 ```
 
 ## Validation middleware
@@ -269,8 +253,7 @@ app.use((err, req, res, next) => {
 
 | Export                                        | Description                                                                |
 | --------------------------------------------- | -------------------------------------------------------------------------- |
-| `defineEndpoint(config)`                      | Creates a typed endpoint from a pact + handler                             |
-| `defineRouteGroup(group)`                     | Creates a typed route group                                                |
+| `defineRouteGroup(pactGroup, factory, opts?)`  | Creates a typed route group from a pact group and handler factory          |
 | `createEndpointMiddleware(handler)`           | Creates a type-augmenting middleware                                       |
 | `createRouter(config, options?)`              | Builds a versioned Express router                                          |
 | `createRequestValidationMiddleware(schema)`   | Validates `req.body` and stores result in handler context as `body`        |
@@ -288,4 +271,5 @@ app.use((err, req, res, next) => {
 | `RouteGroup`                                  | A group of endpoints with optional shared middleware                       |
 | `RouterConfig`                                | Config passed to `createRouter`                                            |
 | `RouterOptions`                               | Options passed to `createRouter` - `logger`                                |
+| `PactGroupOptions`                            | Options passed as third argument to `defineRouteGroup` - `middlewares`, `description` |
 | `Logger`                                      | `Pick<Console, "error">` - the logger interface expected by `createRouter` |
