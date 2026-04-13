@@ -1,0 +1,43 @@
+{
+  "name": "@routepact/hono",
+  "version": "0.1.13",
+  "description": "Hono adapter for type-safe route pacts - endpoint builders, request/response validation middleware, and router setup",
+  "type": "module",
+  "repository": "gitlab:mr5k/routepact",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": "./dist/index.js",
+      "types": "./dist/index.d.ts"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsc -b",
+    "dev": "tsc -b --watch"
+  },
+  "dependencies": {
+    "@routepact/core": "0.1.13"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "peerDependencies": {
+    "hono": ">=4.0.0"
+  },
+  "devDependencies": {
+    "hono": "4.12.12"
+  },
+  "keywords": [
+    "routes",
+    "typesafe",
+    "hono",
+    "zod",
+    "middleware"
+  ],
+  "license": "MIT"
+}

@@ -1,16 +1,22 @@
 import type {
   AnyPactGroup,
   AnyRoutePact,
-  PactParams,
-  PactQuery,
-  PactRequest,
-  PactResponse,
+  CoreAnyRouteEndpoint,
+  CoreEndpointMiddleware,
+  CorePactGroupDefiner,
+  CorePactGroupDefinerConfig,
+  CorePactGroupOptions,
+  CorePactHandlerContext,
+  CoreRouteEndpoint,
+  CoreRouteGroup,
+  CoreRouterConfig,
+  MergeMiddlewares,
   StandardSchemaObject,
   StandardSchemaV1,
 } from "@routepact/core";
-import type { NextFunction, Request, RequestHandler, Response } from "express";
+import type { NextFunction, Request, Response } from "express";
 
-// --- Extended request/response types -------------------------------------------
+// --- Express-specific request/response types -------------------------------------------
 
 export interface PactServerRequest extends Request {
   /**
@@ -28,7 +34,7 @@ export interface PactServerRequest extends Request {
 
 export type PactServerRequestHandler = (
   req: PactServerRequest,
-  res: PactServerResponse,
+  res: Response,
   next: NextFunction,
 ) => Promise<void> | void;
 
@@ -47,121 +53,78 @@ export type PactServerResponse<TPact extends AnyRoutePact = AnyRoutePact> =
 
 // --- Endpoint middlewares ------------------------------------------------------
 
-export interface EndpointMiddleware<TAdds extends object = object> {
-  _type: "endpoint";
-  _adds?: TAdds;
-  handler: PactServerRequestHandler;
-}
+export type ExpressEndpointMiddleware<TAdds extends object = object> =
+  CoreEndpointMiddleware<TAdds, PactServerRequestHandler>;
 
-export type MergeMiddlewares<T extends readonly EndpointMiddleware[]> =
-  T extends readonly [infer First, ...infer Rest]
-    ? First extends EndpointMiddleware<infer Adds>
-      ? Rest extends readonly EndpointMiddleware[]
-        ? Adds & MergeMiddlewares<Rest>
-        : Adds
-      : // biome-ignore lint/complexity/noBannedTypes: needed to extract the middlewares correctly
-        {}
-    : // biome-ignore lint/complexity/noBannedTypes: needed to extract the middlewares correctly
-      {};
-
-export type EndpointMiddlewareHandler<TAdds extends object> = (
+export type EndpointMiddlewareHandler<TAdds extends object = object> = (
   req: PactServerRequest,
-  res: PactServerResponse,
+  res: Response,
   next: NextFunction,
 ) => Promise<TAdds | undefined> | TAdds | undefined;
 
-// --- Handler context ----------------------------------------------------------
+// --- Framework context (not exported — used only to build the aliases below) ---
+
+type ExpressFrameworkCtx = {
+  req: Request;
+  res: Response;
+  next: NextFunction;
+};
+
+// --- Handler context / route endpoint aliases (all derived from core) ----------
 
 /**
  * The typed context passed to every route handler.
  *
- * - `body`        - parsed & validated request body (null when no request schema)
+ * - `body`        - parsed & validated request body (never when no request schema)
  * - `params`      - path parameters extracted from the URL
- * - `query`       - parsed & validated query parameters
+ * - `query`       - parsed & validated query parameters (never when no query schema)
  * - `extensions`  - typed additions returned by endpoint middlewares
  * - `req`         - raw Express Request (headers, cookies, etc.)
  * - `res`         - raw Express Response (status codes, redirects, etc.)
  * - `next`        - Express NextFunction (pass errors, call next middleware)
  */
-export type PactHandlerContext<
+export type ExpressPactHandlerContext<
   TPact extends AnyRoutePact,
-  TMiddlewares extends readonly EndpointMiddleware[] = [],
-> = {
-  body: PactRequest<TPact>;
-  params: PactParams<TPact>;
-  query: PactQuery<TPact>;
-  extensions: MergeMiddlewares<TMiddlewares>;
-  req: Request;
-  res: PactServerResponse<TPact>;
-  next: NextFunction;
-};
+  TMiddlewares extends readonly ExpressEndpointMiddleware[] = [],
+> = CorePactHandlerContext<TPact, TMiddlewares, ExpressFrameworkCtx>;
 
-// --- Route endpoint -----------------------------------------------------------
-
-export type RouteEndpoint<
+export type ExpressRouteEndpoint<
   TPact extends AnyRoutePact,
-  TMiddlewares extends readonly EndpointMiddleware[] = [],
-> = {
-  pact: TPact;
-  middlewares?: TMiddlewares;
-  /**
-   * Handle the request using a typed context.
-   *
-   * Return a value to send it as JSON (validated against the pact response
-   * schema if one is defined). Return `void` / `undefined` to manage the
-   * response yourself via `ctx.res`.
-   */
-  handler: (
-    ctx: PactHandlerContext<TPact, TMiddlewares>,
-  ) =>
-    | PactResponse<TPact>
-    | void
-    | Promise<PactResponse<TPact>>
-    | Promise<void>;
-};
+  TMiddlewares extends readonly ExpressEndpointMiddleware[] = [],
+> = CoreRouteEndpoint<TPact, TMiddlewares, ExpressFrameworkCtx>;
 
-export type AnyRouteEndpoint = RouteEndpoint<
-  AnyRoutePact,
-  readonly EndpointMiddleware[]
+export type ExpressAnyRouteEndpoint = CoreAnyRouteEndpoint<
+  PactServerRequestHandler,
+  ExpressFrameworkCtx
 >;
 
-// --- Route group / router config ---------------------------------------------
+export type ExpressRouteGroup = CoreRouteGroup<
+  ExpressFrameworkCtx,
+  PactServerRequestHandler
+>;
 
-export interface RouteGroup {
-  description?: string;
-  middlewares?: RequestHandler[];
-  endpoints?: RouteEndpoint<AnyRoutePact, readonly EndpointMiddleware[]>[];
-}
-
-export interface RouterConfig {
-  basePath: string;
-  routeGroups: RouteGroup[];
-}
-
-// --- Pact group definer -------------------------------------------------------
-
-export type PactGroupDefinerConfig<
-  TPact extends AnyRoutePact,
-  TMiddlewares extends readonly EndpointMiddleware[] = [],
-> = Omit<RouteEndpoint<TPact, TMiddlewares>, "pact">;
+export type ExpressRouterConfig = CoreRouterConfig<
+  PactServerRequestHandler,
+  ExpressFrameworkCtx
+>;
 
 /**
  * Per-pact builder functions passed into the `defineRouteGroup` factory.
  * Each function infers `TMiddlewares` from the `middlewares` array at the
  * call site, enabling fully typed `ctx.extensions` without repeating the pact.
  */
-export type PactGroupDefiner<TGroup extends AnyPactGroup> = {
-  [K in keyof TGroup]: <
-    const TMiddlewares extends readonly EndpointMiddleware[] = [],
-  >(
-    config: PactGroupDefinerConfig<TGroup[K], TMiddlewares>,
-  ) => RouteEndpoint<TGroup[K], TMiddlewares>;
-};
+export type ExpressPactGroupDefiner<TGroup extends AnyPactGroup> =
+  CorePactGroupDefiner<TGroup, PactServerRequestHandler, ExpressFrameworkCtx>;
 
-export interface PactGroupOptions {
-  description?: string;
-  middlewares?: RequestHandler[];
-}
+export type { MergeMiddlewares };
+
+export type ExpressPactGroupDefinerConfig<
+  TPact extends AnyRoutePact,
+  TMiddlewares extends readonly ExpressEndpointMiddleware[] = [],
+> = CorePactGroupDefinerConfig<TPact, TMiddlewares, ExpressFrameworkCtx>;
+
+export type ExpressPactGroupOptions =
+  CorePactGroupOptions<PactServerRequestHandler>;
 
 export type Logger = Pick<Console, "error">;
 

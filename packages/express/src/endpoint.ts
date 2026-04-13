@@ -1,13 +1,12 @@
 import type { AnyPactGroup, AnyRoutePact } from "@routepact/core";
+import { buildRouteGroupEndpoints } from "@routepact/core";
 import type {
-  AnyRouteEndpoint,
-  EndpointMiddleware,
   EndpointMiddlewareHandler,
-  PactGroupDefiner,
-  PactGroupDefinerConfig,
-  PactGroupOptions,
-  RouteEndpoint,
-  RouteGroup,
+  ExpressEndpointMiddleware,
+  ExpressPactGroupDefiner,
+  ExpressPactGroupOptions,
+  ExpressRouteEndpoint,
+  ExpressRouteGroup,
 } from "./types.js";
 
 /**
@@ -22,10 +21,10 @@ import type {
  */
 export function defineEndpoint<
   TPact extends AnyRoutePact,
-  const TMiddlewares extends readonly EndpointMiddleware[] = [],
+  const TMiddlewares extends readonly ExpressEndpointMiddleware[] = [],
 >(
-  config: RouteEndpoint<TPact, TMiddlewares>,
-): RouteEndpoint<TPact, TMiddlewares> {
+  config: ExpressRouteEndpoint<TPact, TMiddlewares>,
+): ExpressRouteEndpoint<TPact, TMiddlewares> {
   return config;
 }
 
@@ -51,26 +50,15 @@ export function defineEndpoint<
  */
 export function defineRouteGroup<TGroup extends AnyPactGroup>(
   pactGroup: TGroup,
-  factory: (on: PactGroupDefiner<TGroup>) => {
-    [K in keyof TGroup]: RouteEndpoint<TGroup[K], EndpointMiddleware[]>;
+  factory: (on: ExpressPactGroupDefiner<TGroup>) => {
+    [K in keyof TGroup]: ExpressRouteEndpoint<
+      TGroup[K],
+      readonly ExpressEndpointMiddleware[]
+    >;
   },
-  options?: PactGroupOptions,
-): RouteGroup {
-  const on = Object.fromEntries(
-    Object.keys(pactGroup).map((key) => [
-      key,
-      (config: PactGroupDefinerConfig<AnyRoutePact, EndpointMiddleware[]>) => ({
-        pact: pactGroup[key],
-        ...config,
-      }),
-    ]),
-  ) as PactGroupDefiner<TGroup>;
-
-  const endpointMap = factory(on);
-
-  const endpoints = (Object.keys(endpointMap) as (keyof TGroup)[]).map(
-    (key) => endpointMap[key],
-  );
+  options?: ExpressPactGroupOptions,
+): ExpressRouteGroup {
+  const endpoints = buildRouteGroupEndpoints(pactGroup, factory);
 
   return {
     description: options?.description,
@@ -93,7 +81,7 @@ export function defineRouteGroup<TGroup extends AnyPactGroup>(
  */
 export function createEndpointMiddleware<TAdds extends object>(
   handler: EndpointMiddlewareHandler<TAdds>,
-): EndpointMiddleware<TAdds> {
+): ExpressEndpointMiddleware<TAdds> {
   return {
     _type: "endpoint",
     handler: async (req, res, next) => {

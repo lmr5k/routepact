@@ -8,9 +8,9 @@ import {
   createEndpointMiddleware,
   defineEndpoint,
   defineRouteGroup,
-  type EndpointMiddleware,
+  type ExpressEndpointMiddleware,
+  type ExpressPactHandlerContext,
   type MergeMiddlewares,
-  type PactHandlerContext,
 } from "@routepact/express";
 import type { NextFunction, Request } from "express";
 import { describe, expectTypeOf, it } from "vitest";
@@ -42,42 +42,42 @@ const postPact = definePact({
 
 describe("PactHandlerContext", () => {
   it("infers body from request schema", () => {
-    type Ctx = PactHandlerContext<typeof postPact>;
+    type Ctx = ExpressPactHandlerContext<typeof postPact>;
     expectTypeOf<Ctx["body"]>().toEqualTypeOf<{ name: string }>();
   });
 
   it("body is never when no request schema", () => {
-    type Ctx = PactHandlerContext<typeof getPact>;
+    type Ctx = ExpressPactHandlerContext<typeof getPact>;
     expectTypeOf<Ctx["body"]>().toBeNever();
   });
 
   it("infers params from path", () => {
-    type Ctx = PactHandlerContext<typeof getWithParamsPact>;
+    type Ctx = ExpressPactHandlerContext<typeof getWithParamsPact>;
     expectTypeOf<Ctx["params"]>().toEqualTypeOf<{ id: string }>();
   });
 
   it("params is never when no path params", () => {
-    type Ctx = PactHandlerContext<typeof getPact>;
+    type Ctx = ExpressPactHandlerContext<typeof getPact>;
     expectTypeOf<Ctx["params"]>().toBeNever();
   });
 
   it("infers query from schema", () => {
-    type Ctx = PactHandlerContext<typeof postPact>;
+    type Ctx = ExpressPactHandlerContext<typeof postPact>;
     expectTypeOf<Ctx["query"]>().toEqualTypeOf<{ dry?: string }>();
   });
 
   it("query is never when no query schema", () => {
-    type Ctx = PactHandlerContext<typeof getPact>;
+    type Ctx = ExpressPactHandlerContext<typeof getPact>;
     expectTypeOf<Ctx["query"]>().toBeNever();
   });
 
   it("exposes raw req as Express Request", () => {
-    type Ctx = PactHandlerContext<typeof getPact>;
+    type Ctx = ExpressPactHandlerContext<typeof getPact>;
     expectTypeOf<Ctx["req"]>().toExtend<Request>();
   });
 
   it("exposes next as NextFunction", () => {
-    type Ctx = PactHandlerContext<typeof getPact>;
+    type Ctx = ExpressPactHandlerContext<typeof getPact>;
     expectTypeOf<Ctx["next"]>().toExtend<NextFunction>();
   });
 });
@@ -86,8 +86,8 @@ describe("PactHandlerContext", () => {
 
 describe("MergeMiddlewares", () => {
   it("merges additions from multiple middlewares", () => {
-    type M1 = EndpointMiddleware<{ user: string }>;
-    type M2 = EndpointMiddleware<{ tenantId: number }>;
+    type M1 = ExpressEndpointMiddleware<{ user: string }>;
+    type M2 = ExpressEndpointMiddleware<{ tenantId: number }>;
 
     type Merged = MergeMiddlewares<readonly [M1, M2]>;
     expectTypeOf<Merged>().toEqualTypeOf<
@@ -106,8 +106,8 @@ describe("MergeMiddlewares", () => {
 
 describe("PactHandlerContext with middlewares", () => {
   it("exposes middleware additions in extensions", () => {
-    type M = EndpointMiddleware<{ user: { id: string; role: string } }>;
-    type Ctx = PactHandlerContext<typeof getPact, readonly [M]>;
+    type M = ExpressEndpointMiddleware<{ user: { id: string; role: string } }>;
+    type Ctx = ExpressPactHandlerContext<typeof getPact, readonly [M]>;
 
     expectTypeOf<Ctx["extensions"]>().toEqualTypeOf<{
       user: { id: string; role: string };

@@ -5,12 +5,12 @@ import {
 } from "@routepact/core";
 import express, { type RequestHandler, type Router } from "express";
 import type {
-  AnyRouteEndpoint,
-  PactHandlerContext,
+  ExpressAnyRouteEndpoint,
+  ExpressPactHandlerContext,
+  ExpressRouteGroup,
+  ExpressRouterConfig,
   PactServerRequest,
   PactServerRequestHandler,
-  RouteGroup,
-  RouterConfig,
   RouterOptions,
 } from "./types.js";
 import {
@@ -19,7 +19,7 @@ import {
   createResponseValidationMiddleware,
 } from "./validation.js";
 
-function validateRouteConfig(config: RouterConfig): void {
+function validateRouteConfig(config: ExpressRouterConfig): void {
   if (!config.basePath || !config.basePath.startsWith("/")) {
     throw new Error(
       "Router configuration must have a basePath starting with '/'",
@@ -44,7 +44,7 @@ function isEndpointMiddleware(
 }
 
 function buildMiddlewareChain(
-  endpoint: AnyRouteEndpoint,
+  endpoint: ExpressAnyRouteEndpoint,
 ): PactServerRequestHandler[] {
   const middlewares: PactServerRequestHandler[] = [];
 
@@ -83,7 +83,9 @@ function buildMiddlewareChain(
   return middlewares;
 }
 
-function wrapHandler(endpoint: AnyRouteEndpoint): PactServerRequestHandler {
+function wrapHandler(
+  endpoint: ExpressAnyRouteEndpoint,
+): PactServerRequestHandler {
   return async (req, res, next) => {
     try {
       const { body, params, query, extensions } = req._routepact ?? {};
@@ -97,7 +99,7 @@ function wrapHandler(endpoint: AnyRouteEndpoint): PactServerRequestHandler {
         req,
         res,
         next,
-      } as PactHandlerContext<AnyRoutePact>;
+      } as ExpressPactHandlerContext<AnyRoutePact>;
 
       const result = await endpoint.handler(ctx);
 
@@ -139,7 +141,7 @@ function registerHttpMethod(
 }
 
 function processEndpoint(
-  endpoint: AnyRouteEndpoint,
+  endpoint: ExpressAnyRouteEndpoint,
   router: Router,
   registeredRoutes: Set<string>,
   groupMiddlewares: RequestHandler[] = [],
@@ -178,7 +180,7 @@ function processEndpoint(
 }
 
 function processRouteGroup(
-  group: RouteGroup,
+  group: ExpressRouteGroup,
   router: Router,
   registeredRoutes: Set<string>,
 ): void {
@@ -201,7 +203,7 @@ function processRouteGroup(
  * @returns Express router with all configured routes mounted at `config.basePath`
  */
 export function createRouter(
-  config: RouterConfig,
+  config: ExpressRouterConfig,
   options: RouterOptions = {},
 ): express.Router {
   const { logger = console } = options;

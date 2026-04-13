@@ -1,4 +1,5 @@
 import type { StandardSchemaObject } from "@routepact/core";
+import { runValidation } from "@routepact/core";
 import type { NextFunction } from "express";
 import { RequestValidationError, ResponseValidationError } from "./errors.js";
 import type { PactServerRequest, PactServerResponse } from "./types.js";
@@ -14,7 +15,7 @@ export function createRequestValidationMiddleware(
     try {
       req._routepact ??= {};
 
-      const validationResult = await schema["~standard"].validate(req.body);
+      const validationResult = await runValidation(schema, req.body);
       if (validationResult.issues) {
         throw new RequestValidationError(validationResult.issues);
       }
@@ -36,7 +37,7 @@ export function createQueryValidationMiddleware(schema: StandardSchemaObject) {
     try {
       req._routepact ??= {};
 
-      const validationResult = await schema["~standard"].validate(req.query);
+      const validationResult = await runValidation(schema, req.query);
       if (validationResult.issues) {
         throw new RequestValidationError(validationResult.issues);
       }
