@@ -2,6 +2,7 @@ import {
   type AnyRoutePact,
   definePact,
   definePactGroup,
+  type MergeMiddlewares,
   type PactResponse,
 } from "@routepact/core";
 import {
@@ -10,7 +11,6 @@ import {
   defineRouteGroup,
   type ExpressExtendingMiddleware,
   type ExpressPactHandlerContext,
-  type MergeMiddlewares,
 } from "@routepact/express";
 import type { NextFunction, Request } from "express";
 import { describe, expectTypeOf, it } from "vitest";

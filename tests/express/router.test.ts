@@ -241,6 +241,7 @@ describe("createRouter - HTTP requests", () => {
     let called = false;
     const expressMiddleware: RequestHandler = (req, res, next) => {
       called = true;
+      next();
     };
 
     const router = createRouter({
