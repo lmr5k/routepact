@@ -7,6 +7,7 @@
     "paths": {
       "@routepact/core": ["../packages/core/src/index.ts"],
       "@routepact/express": ["../packages/express/src/index.ts"],
+      "@routepact/hono": ["../packages/hono/src/index.ts"],
       "@routepact/client": ["../packages/client/src/index.ts"]
     }
   },
@@ -14,6 +15,7 @@
   "references": [
     { "path": "../packages/core" },
     { "path": "../packages/express" },
+    { "path": "../packages/hono" },
     { "path": "../packages/client" }
   ]
 }

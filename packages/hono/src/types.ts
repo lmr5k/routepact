@@ -12,7 +12,7 @@ import type {
   CoreRouterConfig,
   MergeMiddlewares,
 } from "@routepact/core";
-import type { Context, MiddlewareHandler } from "hono";
+import type { Context, MiddlewareHandler, Next } from "hono";
 
 // --- Context variable keys ---------------------------------------------------
 
@@ -28,19 +28,13 @@ export const ROUTEPACT_EXTENSIONS_KEY = "routepact.extensions" as const;
 // --- Hono-specific handler types ---------------------------------------------
 
 /**
- * The concrete base handler type for Hono endpoint middlewares
- */
-export type HonoEndpointRequestHandler = (
-  c: Context,
-) => Promise<object | undefined> | object | undefined;
-
-/**
  * The generic handler signature for Hono endpoint middlewares.
  * The function receives the Hono context and returns the typed additions
  * that will be merged into `ctx.extensions`.
  */
 export type HonoExtendingMiddlewareHandler<TAdds extends object> = (
   c: Context,
+  next: Next,
 ) => Promise<TAdds | undefined> | TAdds | undefined;
 
 /**
@@ -48,7 +42,7 @@ export type HonoExtendingMiddlewareHandler<TAdds extends object> = (
  * `CoreEndpointMiddleware` with Hono's context-based handler signature.
  */
 export type HonoExtendingMiddleware<TAdds extends object = object> =
-  CoreExtendingMiddleware<TAdds, HonoEndpointRequestHandler>;
+  CoreExtendingMiddleware<TAdds, MiddlewareHandler>;
 
 export type { MergeMiddlewares };
 

@@ -8,7 +8,6 @@ import { Hono } from "hono";
 import { every } from "hono/combine";
 import type {
   HonoAnyRouteEndpoint,
-  HonoEndpointRequestHandler,
   HonoPactHandlerContext,
   HonoRouteGroup,
   HonoRouterConfig,
@@ -37,19 +36,6 @@ function validateRouteConfig(config: HonoRouterConfig): void {
   }
 }
 
-function isEndpointMiddleware(middleware: unknown): middleware is {
-  _type: "endpoint";
-  handler: HonoEndpointRequestHandler;
-} {
-  return (
-    typeof middleware === "object" &&
-    middleware !== null &&
-    "_type" in middleware &&
-    middleware._type === "endpoint" &&
-    "handler" in middleware
-  );
-}
-
 function buildMiddlewareChain(
   endpoint: HonoAnyRouteEndpoint,
 ): MiddlewareHandler[] {
@@ -57,18 +43,7 @@ function buildMiddlewareChain(
 
   for (const middleware of endpoint.middlewares ?? []) {
     if ("handler" in middleware) {
-      const endpointHandler = middleware.handler;
-      middlewares.push(async (c, next) => {
-        const additions = await endpointHandler(c, next);
-        if (additions) {
-          const existing = c.get(ROUTEPACT_EXTENSIONS_KEY) ?? {};
-          c.set(ROUTEPACT_EXTENSIONS_KEY, {
-            ...existing,
-            ...additions,
-          });
-        }
-        await next();
-      });
+      middlewares.push(middleware.handler);
     } else {
       middlewares.push(middleware);
     }

@@ -1,13 +1,14 @@
 import type { AnyPactGroup, AnyRoutePact } from "@routepact/core";
 import { buildRouteGroupEndpoints } from "@routepact/core";
-import type {
-  HonoAnyEndpointMiddleware,
-  HonoExtendingMiddleware,
-  HonoExtendingMiddlewareHandler,
-  HonoPactGroupDefiner,
-  HonoPactGroupOptions,
-  HonoRouteEndpoint,
-  HonoRouteGroup,
+import {
+  type HonoAnyEndpointMiddleware,
+  type HonoExtendingMiddleware,
+  type HonoExtendingMiddlewareHandler,
+  type HonoPactGroupDefiner,
+  type HonoPactGroupOptions,
+  type HonoRouteEndpoint,
+  type HonoRouteGroup,
+  ROUTEPACT_EXTENSIONS_KEY,
 } from "./types.js";
 
 /**
@@ -54,7 +55,7 @@ export function defineRouteGroup<TGroup extends AnyPactGroup>(
   factory: (on: HonoPactGroupDefiner<TGroup>) => {
     [K in keyof TGroup]: HonoRouteEndpoint<
       TGroup[K],
-      HonoAnyEndpointMiddleware[]
+      readonly HonoAnyEndpointMiddleware[]
     >;
   },
   options?: HonoPactGroupOptions,
@@ -83,6 +84,18 @@ export function createEndpointMiddleware<TAdds extends object>(
 ): HonoExtendingMiddleware<TAdds> {
   return {
     _type: "endpoint",
-    handler,
+    handler: async (c, next) => {
+      const additions = await handler(c, next);
+
+      if (additions) {
+        const existing = c.get(ROUTEPACT_EXTENSIONS_KEY) ?? {};
+
+        c.set(ROUTEPACT_EXTENSIONS_KEY, {
+          ...existing,
+          ...additions,
+        });
+      }
+      await next();
+    },
   };
 }

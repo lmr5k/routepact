@@ -9,6 +9,7 @@
   "devDependencies": {
     "@routepact/core": "*",
     "@routepact/express": "*",
+    "@routepact/hono": "*",
     "@routepact/client": "*"
   }
 }
