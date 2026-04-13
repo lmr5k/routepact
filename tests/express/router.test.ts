@@ -1,8 +1,13 @@
-import { definePact, definePactGroup } from "@routepact/core";
+import {
+  buildRouteGroupEndpoints,
+  definePact,
+  definePactGroup,
+} from "@routepact/core";
 import {
   createEndpointMiddleware,
   createRouter,
   defineRouteGroup,
+  type ExpressPactGroupDefiner,
 } from "@routepact/express";
 import express from "express";
 import supertest from "supertest";
@@ -215,6 +220,7 @@ describe("createRouter - HTTP requests", () => {
     const authMiddleware = createEndpointMiddleware(async () => ({
       userId: "u42",
     }));
+
     const router = createRouter({
       basePath: "/api/v1",
       routeGroups: [

@@ -49,7 +49,7 @@ export class ResponseValidationError extends ValidationError {
  * - Hono:    `(c: Context) => Promise<TAdds | undefined> | TAdds | undefined`
  */
 export interface CoreEndpointMiddleware<
-  TAdds extends object = object,
+  TAdds extends object,
   THandler = unknown,
 > {
   _type: "endpoint";
@@ -114,13 +114,9 @@ export type CoreRouteEndpoint<
    * schema if one is defined). Return `void` / `undefined` to manage the
    * response yourself via the framework-specific context field.
    */
-  handler: (
+  handler(
     ctx: CorePactHandlerContext<TPact, TMiddlewares, TFrameworkCtx>,
-  ) =>
-    | PactResponse<TPact>
-    | void
-    | Promise<PactResponse<TPact>>
-    | Promise<void>;
+  ): PactResponse<TPact> | void | Promise<PactResponse<TPact>> | Promise<void>;
 };
 
 export type CoreAnyRouteEndpoint<
