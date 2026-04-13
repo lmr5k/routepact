@@ -6,7 +6,6 @@ import {
 import express, { type RequestHandler, type Router } from "express";
 import type {
   ExpressAnyRouteEndpoint,
-  ExpressExtendingMiddleware,
   ExpressPactHandlerContext,
   ExpressRouteGroup,
   ExpressRouterConfig,
@@ -30,18 +29,6 @@ function validateRouteConfig(config: ExpressRouterConfig): void {
   if (!config.routeGroups || config.routeGroups.length === 0) {
     throw new Error("Router configuration must have at least one route group");
   }
-}
-
-function isEndpointMiddleware(
-  middleware: unknown,
-): middleware is ExpressExtendingMiddleware {
-  return (
-    typeof middleware === "object" &&
-    middleware !== null &&
-    "_type" in middleware &&
-    middleware._type === "endpoint" &&
-    "handler" in middleware
-  );
 }
 
 function buildMiddlewareChain(
