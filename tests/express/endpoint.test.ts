@@ -1,4 +1,4 @@
-import { definePact } from "@routepact/core";
+import { definePact, definePactGroup } from "@routepact/core";
 import {
   createEndpointMiddleware,
   defineEndpoint,
@@ -17,8 +17,12 @@ const pactWithSchemas = definePact({
   method: "post",
   request: z.object({ name: z.string() }),
   response: z.object({ id: z.string() }),
-  params: z.object({ id: z.string() }),
   query: z.object({ filter: z.string().optional() }),
+});
+
+const UserPacts = definePactGroup({
+  list: simplePact,
+  getById: pactWithSchemas,
 });
 
 function makeReqRes() {
@@ -31,7 +35,14 @@ function makeNext() {
   return vi.fn();
 }
 
-describe("createEndpoint", () => {
+describe("definePactGroup", () => {
+  it("returns the group object as-is", () => {
+    const group = { list: simplePact };
+    expect(definePactGroup(group)).toBe(group);
+  });
+});
+
+describe("defineEndpoint", () => {
   it("returns the config object as-is", () => {
     const handler = vi.fn();
     const config = { pact: simplePact, handler };
@@ -49,11 +60,7 @@ describe("createEndpoint", () => {
   it("preserves middlewares array", () => {
     const handler = vi.fn();
     const middleware = createEndpointMiddleware(() => ({ userId: "123" }));
-    const config = {
-      pact: simplePact,
-      middlewares: [middleware],
-      handler,
-    };
+    const config = { pact: simplePact, middlewares: [middleware], handler };
     const result = defineEndpoint(config);
     expect(result.middlewares).toBe(config.middlewares);
   });
@@ -66,24 +73,57 @@ describe("createEndpoint", () => {
 });
 
 describe("defineRouteGroup", () => {
-  it("returns the group object as-is", () => {
-    const group = { description: "User routes", endpoints: [] };
-    expect(defineRouteGroup(group)).toBe(group);
+  it("produces an endpoint for each key with the pact from the group", () => {
+    const result = defineRouteGroup(UserPacts, (on) => ({
+      list: on.list({ handler: vi.fn() }),
+      getById: on.getById({ handler: vi.fn() }),
+    }));
+    expect(result.endpoints).toHaveLength(2);
+    expect(result.endpoints?.[0].pact).toBe(simplePact);
+    expect(result.endpoints?.[1].pact).toBe(pactWithSchemas);
   });
 
-  it("preserves all group properties", () => {
-    const endpoints = [defineEndpoint({ pact: simplePact, handler: vi.fn() })];
-    const middlewares = [vi.fn() as never];
-    const group = { description: "test", middlewares, endpoints };
-    const result = defineRouteGroup(group);
-    expect(result.description).toBe("test");
-    expect(result.middlewares).toBe(middlewares);
-    expect(result.endpoints).toBe(endpoints);
+  it("preserves description from options", () => {
+    const result = defineRouteGroup(
+      UserPacts,
+      (on) => ({
+        list: on.list({ handler: vi.fn() }),
+        getById: on.getById({ handler: vi.fn() }),
+      }),
+      { description: "User routes" },
+    );
+    expect(result.description).toBe("User routes");
   });
 
-  it("works with an empty group", () => {
-    const group = {};
-    expect(defineRouteGroup(group)).toBe(group);
+  it("preserves group-level middlewares from options", () => {
+    const middleware = vi.fn() as never;
+    const result = defineRouteGroup(
+      UserPacts,
+      (on) => ({
+        list: on.list({ handler: vi.fn() }),
+        getById: on.getById({ handler: vi.fn() }),
+      }),
+      { middlewares: [middleware] },
+    );
+    expect(result.middlewares).toEqual([middleware]);
+  });
+
+  it("attaches endpoint-level middlewares to the correct entry", () => {
+    const endpointMiddleware = createEndpointMiddleware(() => ({
+      userId: "1",
+    }));
+    const result = defineRouteGroup(UserPacts, (on) => ({
+      list: on.list({ middlewares: [endpointMiddleware], handler: vi.fn() }),
+      getById: on.getById({ handler: vi.fn() }),
+    }));
+    expect(result.endpoints?.[0].middlewares).toEqual([endpointMiddleware]);
+    expect(result.endpoints?.[1].middlewares).toBeUndefined();
+  });
+
+  it("produces an empty endpoints array for an empty pact group", () => {
+    const EmptyPacts = definePactGroup({});
+    const result = defineRouteGroup(EmptyPacts, () => ({}));
+    expect(result.endpoints).toHaveLength(0);
   });
 });
 

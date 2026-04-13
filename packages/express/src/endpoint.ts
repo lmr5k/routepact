@@ -1,7 +1,11 @@
-import type { AnyRoutePact } from "@routepact/core";
+import type { AnyPactGroup, AnyRoutePact } from "@routepact/core";
 import type {
+  AnyRouteEndpoint,
   EndpointMiddleware,
   EndpointMiddlewareHandler,
+  PactGroupDefiner,
+  PactGroupDefinerConfig,
+  PactGroupOptions,
   RouteEndpoint,
   RouteGroup,
 } from "./types.js";
@@ -11,9 +15,9 @@ import type {
  * a handler whose request/response types are inferred from the pact schemas.
  *
  * @example
- * const getUser = createEndpoint({
+ * const getUser = defineEndpoint({
  *   pact: UserPacts.getById,
- *   handler: (req, res) => { res.json({ req.body }); },
+ *   handler: ({ params }) => db.users.findById(params.id),
  * });
  */
 export function defineEndpoint<
@@ -26,21 +30,53 @@ export function defineEndpoint<
 }
 
 /**
- * Defines a type-safe route group with endpoints and optional middlewares
+ * Defines a type-safe route group from a pact group and a factory that
+ * receives per-pact builder functions.
  *
  * @example
- * const userRouteGroup = defineRouteGroup({
- *  description: "User management routes",
- *  middlewares: [],
- *  endpoints: [
- *    createEndpoint({
- *      pact: UserPacts.getById,
- *      handler: (req, res) => { res.json({ req.body.resource }); }
- *    })
- * });
+ * export const userRouteGroup = defineRouteGroup(
+ *   UserPacts,
+ *   (on) => ({
+ *     get: on.get({ handler: (ctx) => userController.get(ctx) }),
+ *     create: on.create({
+ *       middlewares: [withUser],
+ *       handler: (ctx) => {
+ *         ctx.extensions.user; // fully typed
+ *         return userController.create(ctx);
+ *       },
+ *     }),
+ *   }),
+ *   { middlewares: [rateLimitMiddleware], description: "User routes" },
+ * );
  */
-export function defineRouteGroup(group: RouteGroup): RouteGroup {
-  return group;
+export function defineRouteGroup<TGroup extends AnyPactGroup>(
+  pactGroup: TGroup,
+  factory: (on: PactGroupDefiner<TGroup>) => {
+    [K in keyof TGroup]: RouteEndpoint<TGroup[K], EndpointMiddleware[]>;
+  },
+  options?: PactGroupOptions,
+): RouteGroup {
+  const on = Object.fromEntries(
+    Object.keys(pactGroup).map((key) => [
+      key,
+      (config: PactGroupDefinerConfig<AnyRoutePact, EndpointMiddleware[]>) => ({
+        pact: pactGroup[key],
+        ...config,
+      }),
+    ]),
+  ) as PactGroupDefiner<TGroup>;
+
+  const endpointMap = factory(on);
+
+  const endpoints = (Object.keys(endpointMap) as (keyof TGroup)[]).map(
+    (key) => endpointMap[key],
+  );
+
+  return {
+    description: options?.description,
+    middlewares: options?.middlewares,
+    endpoints,
+  };
 }
 
 /**

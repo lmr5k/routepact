@@ -1,4 +1,5 @@
 import type {
+  AnyPactGroup,
   AnyRoutePact,
   AnyRouteValidation,
   ExpectedParams,
@@ -6,6 +7,21 @@ import type {
   RouteOptions,
   RoutePact,
 } from "./types.js";
+
+/**
+ * Groups related pacts together so they can be enforced as a unit on the server.
+ * Use with `defineRouteGroup` from `@routepact/express` to ensure every pact in
+ * the group has a corresponding server implementation.
+ *
+ * @example
+ * export const UserPacts = definePactGroup({
+ *   get:    definePact({ path: "/user", method: "get", response: UserDtoSchema }),
+ *   create: definePact({ path: "/user", method: "post", request: UserCreateDtoSchema }),
+ * });
+ */
+export function definePactGroup<T extends AnyPactGroup>(group: T): T {
+  return group;
+}
 
 export function exhaustiveGuard(_value: never): never {
   throw new Error(

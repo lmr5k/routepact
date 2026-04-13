@@ -28,6 +28,8 @@ export type RoutePact<
 
 export type AnyRoutePact = RoutePact<string, HttpMethod, AnyRouteValidation>;
 
+export type AnyPactGroup = Record<string, AnyRoutePact>;
+
 // --- Path parameter extraction ------------------------------------------------------
 
 export type ExtractParams<T extends string> =

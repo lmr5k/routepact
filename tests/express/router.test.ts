@@ -1,8 +1,7 @@
-import { definePact } from "@routepact/core";
+import { definePact, definePactGroup } from "@routepact/core";
 import {
   createEndpointMiddleware,
   createRouter,
-  defineEndpoint,
   defineRouteGroup,
 } from "@routepact/express";
 import express from "express";
@@ -10,27 +9,68 @@ import supertest from "supertest";
 import { describe, expect, it, vi } from "vitest";
 import z from "zod/v4";
 
-const getUsersPact = definePact({
-  path: "/users/:id",
-  method: "get",
-  response: z.object({ name: z.string() }),
+// ---------------------------------------------------------------------------
+// Shared pact groups
+// ---------------------------------------------------------------------------
+
+const GetUserPacts = definePactGroup({
+  getById: definePact({
+    path: "/users/:id",
+    method: "get",
+    response: z.object({ name: z.string() }),
+  }),
 });
-const createUserPact = definePact({
-  path: "/users",
-  method: "post",
-  request: z.object({ name: z.string() }),
+
+const CreateUserPacts = definePactGroup({
+  create: definePact({
+    path: "/users",
+    method: "post",
+    request: z.object({ name: z.string() }),
+  }),
 });
-const getUserByIdPact = definePact({
-  path: "/users/:id",
-  method: "get",
-  response: z.object({ name: z.string() }),
+
+const SearchUsersPacts = definePactGroup({
+  search: definePact({
+    path: "/users/search",
+    method: "get",
+    query: z.object({ q: z.string() }),
+    response: z.object({ name: z.string() }),
+  }),
 });
-const searchUsersPact = definePact({
-  path: "/users/search",
-  method: "get",
-  query: z.object({ q: z.string() }),
-  response: z.object({ name: z.string() }),
+
+// Two separate groups with the same method + path — used for duplicate detection
+const DupPactsA = definePactGroup({
+  getById: definePact({
+    path: "/users/:id",
+    method: "get",
+    response: z.object({ name: z.string() }),
+  }),
 });
+const DupPactsB = definePactGroup({
+  getById: definePact({
+    path: "/users/:id",
+    method: "get",
+    response: z.object({ name: z.string() }),
+  }),
+});
+
+// Same path, different methods — verifies no false-positive duplicate detection
+const GetAndPatchUserPacts = definePactGroup({
+  get: definePact({
+    path: "/users/:id",
+    method: "get",
+    response: z.object({ name: z.string() }),
+  }),
+  update: definePact({
+    path: "/users/:id",
+    method: "patch",
+    request: z.object({ name: z.string() }),
+  }),
+});
+
+// ---------------------------------------------------------------------------
+// Test helpers
+// ---------------------------------------------------------------------------
 
 function makeApp(router: express.Router, errorHandler = false) {
   const app = express();
@@ -51,6 +91,10 @@ function makeApp(router: express.Router, errorHandler = false) {
   return app;
 }
 
+// ---------------------------------------------------------------------------
+// Config validation
+// ---------------------------------------------------------------------------
+
 describe("createRouter - config validation", () => {
   it("throws when routeGroups is empty", () => {
     expect(() =>
@@ -59,19 +103,18 @@ describe("createRouter - config validation", () => {
   });
 });
 
+// ---------------------------------------------------------------------------
+// HTTP requests
+// ---------------------------------------------------------------------------
+
 describe("createRouter - HTTP requests", () => {
   it("responds 200 on GET /api/v1/users/:id", async () => {
     const router = createRouter({
       basePath: "/api/v1",
       routeGroups: [
-        defineRouteGroup({
-          endpoints: [
-            defineEndpoint({
-              pact: getUsersPact,
-              handler: () => ({ name: "user" }),
-            }),
-          ],
-        }),
+        defineRouteGroup(GetUserPacts, (on) => ({
+          getById: on.getById({ handler: () => ({ name: "user" }) }),
+        })),
       ],
     });
 
@@ -84,20 +127,13 @@ describe("createRouter - HTTP requests", () => {
     const router = createRouter({
       basePath: "/api/v1",
       routeGroups: [
-        defineRouteGroup({
-          endpoints: [
-            defineEndpoint({
-              pact: getUsersPact,
-              handler: () => ({ name: "user" }),
-            }),
-          ],
-        }),
+        defineRouteGroup(GetUserPacts, (on) => ({
+          getById: on.getById({ handler: () => ({ name: "user" }) }),
+        })),
       ],
     });
 
-    const res = await supertest(makeApp(router)).get(
-      "/api/v1/unknown/path/extra",
-    );
+    const res = await supertest(makeApp(router)).get("/api/v1/unknown/path");
     expect(res.status).toBe(404);
   });
 
@@ -105,16 +141,13 @@ describe("createRouter - HTTP requests", () => {
     const router = createRouter({
       basePath: "/api/v1",
       routeGroups: [
-        defineRouteGroup({
-          endpoints: [
-            defineEndpoint({
-              pact: createUserPact,
-              handler: ({ res }) => {
-                res.send();
-              },
-            }),
-          ],
-        }),
+        defineRouteGroup(CreateUserPacts, (on) => ({
+          create: on.create({
+            handler: ({ res }) => {
+              res.send();
+            },
+          }),
+        })),
       ],
     });
 
@@ -129,19 +162,15 @@ describe("createRouter - HTTP requests", () => {
     const router = createRouter({
       basePath: "/api/v1",
       routeGroups: [
-        defineRouteGroup({
-          endpoints: [
-            defineEndpoint({
-              pact: getUserByIdPact,
-              handler: ({ params, query }) => ({ name: params.id }),
-            }),
-          ],
-        }),
+        defineRouteGroup(GetUserPacts, (on) => ({
+          getById: on.getById({
+            handler: ({ params }) => ({ name: params.id }),
+          }),
+        })),
       ],
     });
 
     const res = await supertest(makeApp(router)).get("/api/v1/users/42");
-
     expect(res.status).toBe(200);
     expect(res.body.name).toBe("42");
   });
@@ -150,14 +179,9 @@ describe("createRouter - HTTP requests", () => {
     const router = createRouter({
       basePath: "/api/v1",
       routeGroups: [
-        defineRouteGroup({
-          endpoints: [
-            defineEndpoint({
-              pact: searchUsersPact,
-              handler: ({ query }) => ({ name: query.q }),
-            }),
-          ],
-        }),
+        defineRouteGroup(SearchUsersPacts, (on) => ({
+          search: on.search({ handler: ({ query }) => ({ name: query.q }) }),
+        })),
       ],
     });
 
@@ -172,16 +196,13 @@ describe("createRouter - HTTP requests", () => {
     const router = createRouter({
       basePath: "/api/v1",
       routeGroups: [
-        defineRouteGroup({
-          endpoints: [
-            defineEndpoint({
-              pact: getUsersPact,
-              handler: ({ res }) => {
-                res.status(201).json({ name: "created" });
-              },
-            }),
-          ],
-        }),
+        defineRouteGroup(GetUserPacts, (on) => ({
+          getById: on.getById({
+            handler: ({ res }) => {
+              res.status(201).json({ name: "created" });
+            },
+          }),
+        })),
       ],
     });
 
@@ -190,22 +211,19 @@ describe("createRouter - HTTP requests", () => {
     expect(res.body).toEqual({ name: "created" });
   });
 
-  it("runs endpoint middleware and exposes additions to the handler", async () => {
+  it("runs endpoint middleware and exposes typed additions to the handler", async () => {
     const authMiddleware = createEndpointMiddleware(async () => ({
       userId: "u42",
     }));
     const router = createRouter({
       basePath: "/api/v1",
       routeGroups: [
-        defineRouteGroup({
-          endpoints: [
-            defineEndpoint({
-              pact: getUsersPact,
-              middlewares: [authMiddleware],
-              handler: (ctx) => ({ name: ctx.extensions.userId }),
-            }),
-          ],
-        }),
+        defineRouteGroup(GetUserPacts, (on) => ({
+          getById: on.getById({
+            middlewares: [authMiddleware],
+            handler: (ctx) => ({ name: ctx.extensions.userId }),
+          }),
+        })),
       ],
     });
 
@@ -223,18 +241,18 @@ describe("createRouter - HTTP requests", () => {
     const router = createRouter({
       basePath: "/api/v1",
       routeGroups: [
-        defineRouteGroup({
-          middlewares: [groupMiddleware],
-          endpoints: [
-            defineEndpoint({
-              pact: getUsersPact,
+        defineRouteGroup(
+          GetUserPacts,
+          (on) => ({
+            getById: on.getById({
               handler: () => {
                 calls.push("handler");
                 return { name: "user" };
               },
             }),
-          ],
-        }),
+          }),
+          { middlewares: [groupMiddleware] },
+        ),
       ],
     });
 
@@ -243,25 +261,22 @@ describe("createRouter - HTTP requests", () => {
   });
 });
 
-describe("createRouter - duplicate route detection", () => {
-  it("throws on duplicate method+path in the same group", () => {
-    const endpoint = defineEndpoint({ pact: getUsersPact, handler: vi.fn() });
-    expect(() =>
-      createRouter({
-        basePath: "/api/v1",
-        routeGroups: [defineRouteGroup({ endpoints: [endpoint, endpoint] })],
-      }),
-    ).toThrow();
-  });
+// ---------------------------------------------------------------------------
+// Duplicate route detection
+// ---------------------------------------------------------------------------
 
+describe("createRouter - duplicate route detection", () => {
   it("throws on duplicate method+path across groups", () => {
-    const endpoint = defineEndpoint({ pact: getUsersPact, handler: vi.fn() });
     expect(() =>
       createRouter({
         basePath: "/api/v1",
         routeGroups: [
-          defineRouteGroup({ endpoints: [endpoint] }),
-          defineRouteGroup({ endpoints: [endpoint] }),
+          defineRouteGroup(DupPactsA, (on) => ({
+            getById: on.getById({ handler: vi.fn() }),
+          })),
+          defineRouteGroup(DupPactsB, (on) => ({
+            getById: on.getById({ handler: vi.fn() }),
+          })),
         ],
       }),
     ).toThrow();
@@ -272,12 +287,10 @@ describe("createRouter - duplicate route detection", () => {
       createRouter({
         basePath: "/api/v1",
         routeGroups: [
-          defineRouteGroup({
-            endpoints: [
-              defineEndpoint({ pact: getUsersPact, handler: vi.fn() }),
-              defineEndpoint({ pact: createUserPact, handler: vi.fn() }),
-            ],
-          }),
+          defineRouteGroup(GetAndPatchUserPacts, (on) => ({
+            get: on.get({ handler: vi.fn() }),
+            update: on.update({ handler: vi.fn() }),
+          })),
         ],
       }),
     ).not.toThrow();

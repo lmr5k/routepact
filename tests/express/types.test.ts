@@ -1,6 +1,7 @@
 import {
   type AnyRoutePact,
   definePact,
+  definePactGroup,
   type PactResponse,
 } from "@routepact/core";
 import {
@@ -165,26 +166,23 @@ describe("RouteEndpoint handler", () => {
 // which is the actual public API surface.
 
 describe("AnyRouteEndpoint assignability", () => {
-  it("concrete endpoints are accepted by defineRouteGroup", () => {
-    const endpoint = defineEndpoint({
-      pact: postPact,
-      handler: ({ body }) => ({ id: "1", name: body.name }),
-    });
+  it("factory builders produce correctly typed endpoints", () => {
+    const withUser = createEndpointMiddleware(async () => ({ user: "test" }));
 
-    const withUser = createEndpointMiddleware(async () => ({
-      user: "test",
+    const TestPacts = definePactGroup({ post: postPact, get: getPact });
+
+    defineRouteGroup(TestPacts, (on) => ({
+      post: on.post({
+        handler: ({ body }) => ({ id: "1", name: body.name }),
+      }),
+      get: on.get({
+        middlewares: [withUser],
+        handler: (ctx) => {
+          expectTypeOf(ctx.extensions).toExtend<{ user: string }>();
+          return { id: "1", name: "Alice" };
+        },
+      }),
     }));
-
-    const endpointWithMiddleware = defineEndpoint({
-      pact: getPact,
-      middlewares: [withUser],
-      handler: () => ({ id: "1", name: "Alice" }),
-    });
-
-    // This compiles — defineRouteGroup accepts these endpoints
-    defineRouteGroup({
-      endpoints: [endpoint, endpointWithMiddleware],
-    });
   });
 
   it("pact is assignable to AnyRoutePact", () => {

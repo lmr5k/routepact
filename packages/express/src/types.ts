@@ -1,4 +1,5 @@
 import type {
+  AnyPactGroup,
   AnyRoutePact,
   PactParams,
   PactQuery,
@@ -135,6 +136,31 @@ export interface RouteGroup {
 export interface RouterConfig {
   basePath: string;
   routeGroups: RouteGroup[];
+}
+
+// --- Pact group definer -------------------------------------------------------
+
+export type PactGroupDefinerConfig<
+  TPact extends AnyRoutePact,
+  TMiddlewares extends readonly EndpointMiddleware[] = [],
+> = Omit<RouteEndpoint<TPact, TMiddlewares>, "pact">;
+
+/**
+ * Per-pact builder functions passed into the `defineRouteGroup` factory.
+ * Each function infers `TMiddlewares` from the `middlewares` array at the
+ * call site, enabling fully typed `ctx.extensions` without repeating the pact.
+ */
+export type PactGroupDefiner<TGroup extends AnyPactGroup> = {
+  [K in keyof TGroup]: <
+    const TMiddlewares extends readonly EndpointMiddleware[] = [],
+  >(
+    config: PactGroupDefinerConfig<TGroup[K], TMiddlewares>,
+  ) => RouteEndpoint<TGroup[K], TMiddlewares>;
+};
+
+export interface PactGroupOptions {
+  description?: string;
+  middlewares?: RequestHandler[];
 }
 
 export type Logger = Pick<Console, "error">;

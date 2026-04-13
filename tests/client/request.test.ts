@@ -1,23 +1,23 @@
 import { ClientValidationError, createRequest } from "@routepact/client";
-import { definePact } from "@routepact/core";
+import { definePact, definePactGroup } from "@routepact/core";
 import { describe, expect, it, vi } from "vitest";
 import z from "zod/v4";
 
 const userSchema = z.object({ id: z.string(), name: z.string() });
 
-const getPact = definePact({
-  path: "/users/:id",
-  method: "get",
-  response: userSchema,
-  params: z.object({ id: z.string() }),
-  query: z.object({ test: z.string().optional() }),
-});
-
-const postPact = definePact({
-  path: "/users",
-  method: "post",
-  request: z.object({ name: z.string() }),
-  response: z.object({ id: z.string(), name: z.string() }),
+const UserPacts = definePactGroup({
+  get: definePact({
+    path: "/users/:id",
+    method: "get",
+    response: userSchema,
+    query: z.object({ test: z.string().optional() }),
+  }),
+  create: definePact({
+    path: "/users",
+    method: "post",
+    request: z.object({ name: z.string() }),
+    response: z.object({ id: z.string(), name: z.string() }),
+  }),
 });
 
 function makeKy(responseData: unknown, ok = true, status = 200) {
@@ -43,7 +43,7 @@ describe("createRequest", () => {
     const ky = makeKy({ id: "1", name: "Alice" });
     const request = createRequest(ky, "https://api.test");
 
-    const result = await request(getPact, {
+    const result = await request(UserPacts.get, {
       params: { id: "1" },
       query: {},
     });
@@ -56,7 +56,7 @@ describe("createRequest", () => {
     const request = createRequest(ky, "https://api.test");
 
     await expect(
-      request(getPact, { params: { id: "1" } }),
+      request(UserPacts.get, { params: { id: "1" } }),
     ).rejects.toBeInstanceOf(ClientValidationError);
   });
 
@@ -64,7 +64,7 @@ describe("createRequest", () => {
     const ky = makeKy({ message: "Not found" }, false, 404);
     const request = createRequest(ky, "https://api.test");
 
-    await expect(request(getPact, { params: { id: "1" } })).rejects.toThrow(
+    await expect(request(UserPacts.get, { params: { id: "1" } })).rejects.toThrow(
       "HTTP error 404",
     );
   });
@@ -74,7 +74,7 @@ describe("createRequest", () => {
     const request = createRequest(ky, "https://api.test");
 
     await expect(
-      request(postPact, { payload: { name: 123 } as never }),
+      request(UserPacts.create, { payload: { name: 123 } as never }),
     ).rejects.toThrow();
   });
 
@@ -82,7 +82,7 @@ describe("createRequest", () => {
     const ky = makeKy({ id: "2", name: "Bob" });
     const request = createRequest(ky, "https://api.test");
 
-    const result = await request(postPact, { payload: { name: "Bob" } });
+    const result = await request(UserPacts.create, { payload: { name: "Bob" } });
 
     expect(result).toEqual({ id: "2", name: "Bob" });
   });
