@@ -6,7 +6,6 @@ import type {
   PactQuery,
   PactRequest,
   PactResponse,
-  StandardSchemaObject,
 } from "./types.js";
 
 // --- Validation errors -------------------------------------------------------
@@ -48,7 +47,7 @@ export class ResponseValidationError extends ValidationError {
  * - Express: `(req, res, next) => Promise<TAdds | undefined> | TAdds | undefined`
  * - Hono:    `(c: Context) => Promise<TAdds | undefined> | TAdds | undefined`
  */
-export interface CoreEndpointMiddleware<
+export interface CoreExtendingMiddleware<
   TAdds extends object,
   THandler = unknown,
 > {
@@ -57,17 +56,13 @@ export interface CoreEndpointMiddleware<
   handler: THandler;
 }
 
-export type MergeMiddlewares<
-  T extends readonly CoreEndpointMiddleware<object, unknown>[],
-> = T extends readonly [infer First, ...infer Rest]
-  ? First extends CoreEndpointMiddleware<infer Adds>
-    ? Rest extends readonly CoreEndpointMiddleware<object, unknown>[]
+export type MergeMiddlewares<TChain extends readonly unknown[]> =
+  TChain extends readonly [infer First, ...infer Rest]
+    ? First extends CoreExtendingMiddleware<infer Adds, unknown>
       ? Adds & MergeMiddlewares<Rest>
-      : Adds
-    : // biome-ignore lint/complexity/noBannedTypes: needed to extract the middlewares correctly
-      {}
-  : // biome-ignore lint/complexity/noBannedTypes: needed to extract the middlewares correctly
-    {};
+      : MergeMiddlewares<Rest>
+    : // biome-ignore lint/complexity/noBannedTypes: base case — empty tuple
+      {};
 
 // --- Handler context ---------------------------------------------------------
 
@@ -80,7 +75,7 @@ export type MergeMiddlewares<
  */
 export type CorePactHandlerContext<
   TPact extends AnyRoutePact,
-  TMiddlewares extends readonly CoreEndpointMiddleware<object, unknown>[] = [],
+  TMiddlewares extends readonly unknown[] = [],
   TFrameworkCtx extends object = object,
 > = {
   body: PactRequest<TPact>;
@@ -93,8 +88,8 @@ export type CorePactHandlerContext<
 
 export type CoreRouteEndpoint<
   TPact extends AnyRoutePact,
-  TMiddlewares extends readonly CoreEndpointMiddleware<object, unknown>[] = [],
-  TFrameworkCtx extends object = object,
+  TMiddlewares extends readonly unknown[] = [],
+  TFrameworkContext extends object = object,
 > = {
   pact: TPact;
   middlewares?: TMiddlewares;
@@ -106,16 +101,19 @@ export type CoreRouteEndpoint<
    * response yourself via the framework-specific context field.
    */
   handler(
-    ctx: CorePactHandlerContext<TPact, TMiddlewares, TFrameworkCtx>,
+    ctx: CorePactHandlerContext<TPact, TMiddlewares, TFrameworkContext>,
   ): PactResponse<TPact> | void | Promise<PactResponse<TPact>> | Promise<void>;
 };
 
 export type CoreAnyRouteEndpoint<
-  TFrameworkHandler = unknown,
   TFrameworkContext extends object = object,
+  TFrameworkHandler = unknown,
 > = CoreRouteEndpoint<
   AnyRoutePact,
-  readonly CoreEndpointMiddleware<object, TFrameworkHandler>[],
+  readonly (
+    | CoreExtendingMiddleware<object, TFrameworkHandler>
+    | TFrameworkHandler
+  )[],
   TFrameworkContext
 >;
 
@@ -123,35 +121,26 @@ export type CoreAnyRouteEndpoint<
 
 export interface CoreRouteGroup<
   TFrameworkContext extends object = object,
-  TFrameworkGlobalHandler = unknown,
-  TFrameworkEndpointHandler = unknown,
+  TFrameworkHandler = unknown,
 > {
   description?: string;
-  middlewares?: TFrameworkGlobalHandler[];
-  endpoints?: CoreAnyRouteEndpoint<
-    TFrameworkEndpointHandler,
-    TFrameworkContext
-  >[];
+  middlewares?: TFrameworkHandler[];
+  endpoints?: CoreAnyRouteEndpoint<TFrameworkContext, TFrameworkHandler>[];
 }
 
 export interface CoreRouterConfig<
   TFrameworkContext extends object = object,
   TFrameworkGlobalHandler = unknown,
-  TFrameworkEndpointHandler = unknown,
 > {
   basePath: string;
-  routeGroups: CoreRouteGroup<
-    TFrameworkContext,
-    TFrameworkGlobalHandler,
-    TFrameworkEndpointHandler
-  >[];
+  routeGroups: CoreRouteGroup<TFrameworkContext, TFrameworkGlobalHandler>[];
 }
 
 // --- Pact group definer ------------------------------------------------------
 
 export type CorePactGroupDefinerConfig<
   TPact extends AnyRoutePact,
-  TMiddlewares extends readonly CoreEndpointMiddleware<object, unknown>[] = [],
+  TMiddlewares extends readonly unknown[] = [],
   TFrameworkCtx extends object = object,
 > = Omit<CoreRouteEndpoint<TPact, TMiddlewares, TFrameworkCtx>, "pact">;
 
@@ -164,14 +153,14 @@ export type CorePactGroupDefinerConfig<
  */
 export type CorePactGroupDefiner<
   TGroup extends AnyPactGroup,
-  TFrameworkHandler,
   TFrameworkCtx extends object = object,
+  TFrameworkHandler = unknown,
 > = {
   [K in keyof TGroup]: <
-    const TMiddlewares extends readonly CoreEndpointMiddleware<
-      object,
-      TFrameworkHandler
-    >[] = [],
+    const TMiddlewares extends readonly (
+      | CoreExtendingMiddleware<object, TFrameworkHandler>
+      | TFrameworkHandler
+    )[] = [],
   >(
     config: CorePactGroupDefinerConfig<TGroup[K], TMiddlewares, TFrameworkCtx>,
   ) => CoreRouteEndpoint<TGroup[K], TMiddlewares, TFrameworkCtx>;
@@ -186,20 +175,20 @@ export interface CorePactGroupOptions<TGlobalFrameworkHandler = unknown> {
 
 export function buildRouteGroupEndpoints<
   TGroup extends AnyPactGroup,
-  TFrameworkHandler,
   TFrameworkCtx extends object,
+  TFrameworkHandler,
 >(
   pactGroup: TGroup,
   factory: (
-    on: CorePactGroupDefiner<TGroup, TFrameworkHandler, TFrameworkCtx>,
+    on: CorePactGroupDefiner<TGroup, TFrameworkCtx, TFrameworkHandler>,
   ) => {
     [K in keyof TGroup]: CoreRouteEndpoint<
       TGroup[K],
-      CoreEndpointMiddleware<object, TFrameworkHandler>[],
+      readonly unknown[],
       TFrameworkCtx
     >;
   },
-): CoreAnyRouteEndpoint<TFrameworkHandler, TFrameworkCtx>[] {
+): CoreAnyRouteEndpoint<TFrameworkCtx, TFrameworkHandler>[] {
   const on = Object.fromEntries(
     Object.keys(pactGroup).map((key) => [
       key,
@@ -208,11 +197,11 @@ export function buildRouteGroupEndpoints<
         ...config,
       }),
     ]),
-  ) as CorePactGroupDefiner<TGroup, TFrameworkHandler, TFrameworkCtx>;
+  ) as CorePactGroupDefiner<TGroup, TFrameworkCtx, TFrameworkHandler>;
 
   const endpointMap = factory(on);
 
   return (Object.keys(endpointMap) as (keyof TGroup)[]).map(
     (key) => endpointMap[key],
-  ) as CoreAnyRouteEndpoint<TFrameworkHandler, TFrameworkCtx>[];
+  ) as CoreAnyRouteEndpoint<TFrameworkCtx, TFrameworkHandler>[];
 }

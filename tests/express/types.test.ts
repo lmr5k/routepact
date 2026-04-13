@@ -8,7 +8,7 @@ import {
   createEndpointMiddleware,
   defineEndpoint,
   defineRouteGroup,
-  type ExpressEndpointMiddleware,
+  type ExpressExtendingMiddleware,
   type ExpressPactHandlerContext,
   type MergeMiddlewares,
 } from "@routepact/express";
@@ -86,8 +86,8 @@ describe("PactHandlerContext", () => {
 
 describe("MergeMiddlewares", () => {
   it("merges additions from multiple middlewares", () => {
-    type M1 = ExpressEndpointMiddleware<{ user: string }>;
-    type M2 = ExpressEndpointMiddleware<{ tenantId: number }>;
+    type M1 = ExpressExtendingMiddleware<{ user: string }>;
+    type M2 = ExpressExtendingMiddleware<{ tenantId: number }>;
 
     type Merged = MergeMiddlewares<readonly [M1, M2]>;
     expectTypeOf<Merged>().toEqualTypeOf<
@@ -106,7 +106,7 @@ describe("MergeMiddlewares", () => {
 
 describe("PactHandlerContext with middlewares", () => {
   it("exposes middleware additions in extensions", () => {
-    type M = ExpressEndpointMiddleware<{ user: { id: string; role: string } }>;
+    type M = ExpressExtendingMiddleware<{ user: { id: string; role: string } }>;
     type Ctx = ExpressPactHandlerContext<typeof getPact, readonly [M]>;
 
     expectTypeOf<Ctx["extensions"]>().toEqualTypeOf<{

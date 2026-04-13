@@ -3,13 +3,15 @@ import {
   exhaustiveGuard,
   type HttpMethod,
 } from "@routepact/core";
-import type { Context, MiddlewareHandler } from "hono";
+import type { MiddlewareHandler } from "hono";
 import { Hono } from "hono";
+import { every } from "hono/combine";
 import type {
-  AnyRouteEndpoint,
-  PactHandlerContext,
-  RouteGroup,
-  RouterConfig,
+  HonoAnyRouteEndpoint,
+  HonoEndpointRequestHandler,
+  HonoPactHandlerContext,
+  HonoRouteGroup,
+  HonoRouterConfig,
   RouterOptions,
 } from "./types.js";
 import {
@@ -23,7 +25,7 @@ import {
   validateResponseBody,
 } from "./validation.js";
 
-function validateRouteConfig(config: RouterConfig): void {
+function validateRouteConfig(config: HonoRouterConfig): void {
   if (!config.basePath || !config.basePath.startsWith("/")) {
     throw new Error(
       "Router configuration must have a basePath starting with '/'",
@@ -37,7 +39,7 @@ function validateRouteConfig(config: RouterConfig): void {
 
 function isEndpointMiddleware(middleware: unknown): middleware is {
   _type: "endpoint";
-  handler: (c: Context) => Promise<object | undefined>;
+  handler: HonoEndpointRequestHandler;
 } {
   return (
     typeof middleware === "object" &&
@@ -48,23 +50,19 @@ function isEndpointMiddleware(middleware: unknown): middleware is {
   );
 }
 
-function buildMiddlewareChain(endpoint: AnyRouteEndpoint): MiddlewareHandler[] {
+function buildMiddlewareChain(
+  endpoint: HonoAnyRouteEndpoint,
+): MiddlewareHandler[] {
   const middlewares: MiddlewareHandler[] = [];
 
   for (const middleware of endpoint.middlewares ?? []) {
-    if (isEndpointMiddleware(middleware)) {
-      // Wrap the endpoint middleware: call its handler and merge additions into
-      // the ROUTEPACT_EXTENSIONS_KEY context variable.
+    if ("handler" in middleware) {
       const endpointHandler = middleware.handler;
       middlewares.push(async (c, next) => {
-        const additions = await endpointHandler(c);
+        const additions = await endpointHandler(c, next);
         if (additions) {
-          const existing =
-            (c.get(ROUTEPACT_EXTENSIONS_KEY as never) as Record<
-              string,
-              unknown
-            >) ?? {};
-          c.set(ROUTEPACT_EXTENSIONS_KEY as never, {
+          const existing = c.get(ROUTEPACT_EXTENSIONS_KEY) ?? {};
+          c.set(ROUTEPACT_EXTENSIONS_KEY, {
             ...existing,
             ...additions,
           });
@@ -72,7 +70,7 @@ function buildMiddlewareChain(endpoint: AnyRouteEndpoint): MiddlewareHandler[] {
         await next();
       });
     } else {
-      middlewares.push(middleware as MiddlewareHandler);
+      middlewares.push(middleware);
     }
   }
 
@@ -87,14 +85,13 @@ function buildMiddlewareChain(endpoint: AnyRouteEndpoint): MiddlewareHandler[] {
   return middlewares;
 }
 
-function wrapHandler(endpoint: AnyRouteEndpoint): MiddlewareHandler {
+function wrapHandler(endpoint: HonoAnyRouteEndpoint): MiddlewareHandler {
   return async (c) => {
-    const body = c.get(ROUTEPACT_BODY_KEY as never);
-    const query = c.get(ROUTEPACT_QUERY_KEY as never);
+    const body = c.get(ROUTEPACT_BODY_KEY);
+    const query = c.get(ROUTEPACT_QUERY_KEY);
     const extensions =
-      (c.get(ROUTEPACT_EXTENSIONS_KEY as never) as Record<string, unknown>) ??
-      {};
-    const params = c.req.param() as Record<string, string>;
+      (c.get(ROUTEPACT_EXTENSIONS_KEY) as Record<string, unknown>) ?? {};
+    const params = c.req.param();
 
     const ctx = {
       body: body ?? undefined,
@@ -102,7 +99,7 @@ function wrapHandler(endpoint: AnyRouteEndpoint): MiddlewareHandler {
       query: query ?? {},
       extensions,
       c,
-    } as PactHandlerContext<AnyRoutePact>;
+    } as HonoPactHandlerContext<AnyRoutePact>;
 
     const result = await endpoint.handler(ctx);
 
@@ -112,9 +109,9 @@ function wrapHandler(endpoint: AnyRouteEndpoint): MiddlewareHandler {
           endpoint.pact.response,
           result,
         );
-        return c.json(validated as Record<string, unknown>);
+        return c.json(validated);
       }
-      return c.json(result as Record<string, unknown>);
+      return c.json(result);
     }
 
     // Handler returned void — it managed the response directly via ctx.c
@@ -131,19 +128,19 @@ function registerHttpMethod(
 ): void {
   switch (method) {
     case "get":
-      app.get(path, ...middlewares, handler);
+      app.get(path, every(...middlewares), handler);
       break;
     case "post":
-      app.post(path, ...middlewares, handler);
+      app.post(path, every(...middlewares), handler);
       break;
     case "put":
-      app.put(path, ...middlewares, handler);
+      app.put(path, every(...middlewares), handler);
       break;
     case "patch":
-      app.patch(path, ...middlewares, handler);
+      app.patch(path, every(...middlewares), handler);
       break;
     case "delete":
-      app.delete(path, ...middlewares, handler);
+      app.delete(path, every(...middlewares), handler);
       break;
     default:
       exhaustiveGuard(method);
@@ -151,7 +148,7 @@ function registerHttpMethod(
 }
 
 function processEndpoint(
-  endpoint: AnyRouteEndpoint,
+  endpoint: HonoAnyRouteEndpoint,
   app: Hono,
   registeredRoutes: Set<string>,
   groupMiddlewares: MiddlewareHandler[] = [],
@@ -190,7 +187,7 @@ function processEndpoint(
 }
 
 function processRouteGroup(
-  group: RouteGroup,
+  group: HonoRouteGroup,
   app: Hono,
   registeredRoutes: Set<string>,
 ): void {
@@ -213,7 +210,7 @@ function processRouteGroup(
  * @returns Hono app with all configured routes mounted at `config.basePath`
  */
 export function createRouter(
-  config: RouterConfig,
+  config: HonoRouterConfig,
   options: RouterOptions = {},
 ): Hono {
   const { logger = console } = options;

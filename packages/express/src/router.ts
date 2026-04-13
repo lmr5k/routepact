@@ -6,6 +6,7 @@ import {
 import express, { type RequestHandler, type Router } from "express";
 import type {
   ExpressAnyRouteEndpoint,
+  ExpressExtendingMiddleware,
   ExpressPactHandlerContext,
   ExpressRouteGroup,
   ExpressRouterConfig,
@@ -33,7 +34,7 @@ function validateRouteConfig(config: ExpressRouterConfig): void {
 
 function isEndpointMiddleware(
   middleware: unknown,
-): middleware is { _type: "endpoint"; handler: RequestHandler } {
+): middleware is ExpressExtendingMiddleware {
   return (
     typeof middleware === "object" &&
     middleware !== null &&
@@ -45,11 +46,11 @@ function isEndpointMiddleware(
 
 function buildMiddlewareChain(
   endpoint: ExpressAnyRouteEndpoint,
-): PactServerRequestHandler[] {
-  const middlewares: PactServerRequestHandler[] = [];
+): RequestHandler[] {
+  const middlewares: RequestHandler[] = [];
 
   for (const middleware of endpoint.middlewares ?? []) {
-    if (isEndpointMiddleware(middleware)) {
+    if ("handler" in middleware) {
       middlewares.push(middleware.handler);
     } else {
       middlewares.push(middleware);

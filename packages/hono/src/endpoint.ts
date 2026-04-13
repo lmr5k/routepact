@@ -1,13 +1,13 @@
 import type { AnyPactGroup, AnyRoutePact } from "@routepact/core";
 import { buildRouteGroupEndpoints } from "@routepact/core";
 import type {
-  AnyRouteEndpoint,
-  EndpointMiddleware,
-  EndpointMiddlewareHandler,
-  PactGroupDefiner,
-  PactGroupOptions,
-  RouteEndpoint,
-  RouteGroup,
+  HonoAnyEndpointMiddleware,
+  HonoExtendingMiddleware,
+  HonoExtendingMiddlewareHandler,
+  HonoPactGroupDefiner,
+  HonoPactGroupOptions,
+  HonoRouteEndpoint,
+  HonoRouteGroup,
 } from "./types.js";
 
 /**
@@ -22,10 +22,10 @@ import type {
  */
 export function defineEndpoint<
   TPact extends AnyRoutePact,
-  const TMiddlewares extends readonly EndpointMiddleware[] = [],
+  const TMiddlewares extends readonly HonoAnyEndpointMiddleware[] = [],
 >(
-  config: RouteEndpoint<TPact, TMiddlewares>,
-): RouteEndpoint<TPact, TMiddlewares> {
+  config: HonoRouteEndpoint<TPact, TMiddlewares>,
+): HonoRouteEndpoint<TPact, TMiddlewares> {
   return config;
 }
 
@@ -51,15 +51,18 @@ export function defineEndpoint<
  */
 export function defineRouteGroup<TGroup extends AnyPactGroup>(
   pactGroup: TGroup,
-  factory: (on: PactGroupDefiner<TGroup>) => {
-    [K in keyof TGroup]: RouteEndpoint<TGroup[K], EndpointMiddleware[]>;
+  factory: (on: HonoPactGroupDefiner<TGroup>) => {
+    [K in keyof TGroup]: HonoRouteEndpoint<
+      TGroup[K],
+      HonoAnyEndpointMiddleware[]
+    >;
   },
-  options?: PactGroupOptions,
-): RouteGroup {
+  options?: HonoPactGroupOptions,
+): HonoRouteGroup {
   return {
     description: options?.description,
     middlewares: options?.middlewares,
-    endpoints: buildRouteGroupEndpoints(pactGroup, factory) as AnyRouteEndpoint[],
+    endpoints: buildRouteGroupEndpoints(pactGroup, factory),
   };
 }
 
@@ -76,8 +79,8 @@ export function defineRouteGroup<TGroup extends AnyPactGroup>(
  * });
  */
 export function createEndpointMiddleware<TAdds extends object>(
-  handler: EndpointMiddlewareHandler<TAdds>,
-): EndpointMiddleware<TAdds> {
+  handler: HonoExtendingMiddlewareHandler<TAdds>,
+): HonoExtendingMiddleware<TAdds> {
   return {
     _type: "endpoint",
     handler,

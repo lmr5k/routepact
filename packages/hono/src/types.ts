@@ -2,7 +2,7 @@ import type {
   AnyPactGroup,
   AnyRoutePact,
   CoreAnyRouteEndpoint,
-  CoreEndpointMiddleware,
+  CoreExtendingMiddleware,
   CorePactGroupDefiner,
   CorePactGroupDefinerConfig,
   CorePactGroupOptions,
@@ -10,6 +10,7 @@ import type {
   CoreRouteEndpoint,
   CoreRouteGroup,
   CoreRouterConfig,
+  MergeMiddlewares,
 } from "@routepact/core";
 import type { Context, MiddlewareHandler } from "hono";
 
@@ -24,29 +25,42 @@ export const ROUTEPACT_QUERY_KEY = "routepact.query" as const;
 /** Key used with c.set/c.get to accumulate endpoint middleware extensions. */
 export const ROUTEPACT_EXTENSIONS_KEY = "routepact.extensions" as const;
 
-// --- Endpoint middlewares ----------------------------------------------------
+// --- Hono-specific handler types ---------------------------------------------
 
 /**
- * The handler signature for Hono endpoint middlewares.
+ * The concrete base handler type for Hono endpoint middlewares
+ */
+export type HonoEndpointRequestHandler = (
+  c: Context,
+) => Promise<object | undefined> | object | undefined;
+
+/**
+ * The generic handler signature for Hono endpoint middlewares.
  * The function receives the Hono context and returns the typed additions
  * that will be merged into `ctx.extensions`.
  */
-export type EndpointMiddlewareHandler<TAdds extends object> = (
+export type HonoExtendingMiddlewareHandler<TAdds extends object> = (
   c: Context,
 ) => Promise<TAdds | undefined> | TAdds | undefined;
 
 /**
  * Hono-specific endpoint middleware. Specializes the generic core
- * `EndpointMiddleware` with Hono's context-based handler signature.
+ * `CoreEndpointMiddleware` with Hono's context-based handler signature.
  */
-export type EndpointMiddleware<TAdds extends object = object> =
-  CoreEndpointMiddleware<TAdds, EndpointMiddlewareHandler<TAdds>>;
+export type HonoExtendingMiddleware<TAdds extends object = object> =
+  CoreExtendingMiddleware<TAdds, HonoEndpointRequestHandler>;
+
+export type { MergeMiddlewares };
 
 // --- Framework context (not exported — used only to build the aliases below) ---
 
-type HonoFrameworkCtx = { c: Context };
+type HonoFrameworkContext = { c: Context };
 
 // --- Handler context / route endpoint aliases (all derived from core) ---------
+
+export type HonoAnyEndpointMiddleware =
+  | HonoExtendingMiddleware
+  | MiddlewareHandler;
 
 /**
  * The typed context passed to every Hono route handler.
@@ -57,39 +71,45 @@ type HonoFrameworkCtx = { c: Context };
  * - `extensions`  - typed additions returned by endpoint middlewares
  * - `c`           - raw Hono Context (headers, cookies, custom responses, etc.)
  */
-export type PactHandlerContext<
+export type HonoPactHandlerContext<
   TPact extends AnyRoutePact,
-  TMiddlewares extends readonly EndpointMiddleware[] = [],
-> = CorePactHandlerContext<TPact, TMiddlewares, HonoFrameworkCtx>;
+  TMiddlewares extends readonly HonoAnyEndpointMiddleware[] = [],
+> = CorePactHandlerContext<TPact, TMiddlewares, HonoFrameworkContext>;
 
-export type RouteEndpoint<
+export type HonoRouteEndpoint<
   TPact extends AnyRoutePact,
-  TMiddlewares extends readonly EndpointMiddleware[] = [],
-> = CoreRouteEndpoint<TPact, TMiddlewares, HonoFrameworkCtx>;
+  TMiddlewares extends readonly HonoAnyEndpointMiddleware[] = [],
+> = CoreRouteEndpoint<TPact, TMiddlewares, HonoFrameworkContext>;
 
-export type AnyRouteEndpoint = CoreAnyRouteEndpoint<
-  EndpointMiddleware,
-  HonoFrameworkCtx
+export type HonoAnyRouteEndpoint = CoreAnyRouteEndpoint<
+  HonoFrameworkContext,
+  MiddlewareHandler
 >;
 
-export type RouteGroup = CoreRouteGroup<MiddlewareHandler>;
+export type HonoRouteGroup = CoreRouteGroup<
+  HonoFrameworkContext,
+  MiddlewareHandler
+>;
 
-export type RouterConfig = CoreRouterConfig<MiddlewareHandler>;
+export type HonoRouterConfig = CoreRouterConfig<
+  HonoFrameworkContext,
+  MiddlewareHandler
+>;
 
 /**
  * Per-pact builder functions passed into the `defineRouteGroup` factory.
  * Each function infers `TMiddlewares` from the `middlewares` array at the
  * call site, enabling fully typed `ctx.extensions` without repeating the pact.
  */
-export type PactGroupDefiner<TGroup extends AnyPactGroup> =
-  CorePactGroupDefiner<TGroup, EndpointMiddleware, HonoFrameworkCtx>;
+export type HonoPactGroupDefiner<TGroup extends AnyPactGroup> =
+  CorePactGroupDefiner<TGroup, HonoFrameworkContext, MiddlewareHandler>;
 
-export type PactGroupDefinerConfig<
+export type HonoPactGroupDefinerConfig<
   TPact extends AnyRoutePact,
-  TMiddlewares extends readonly EndpointMiddleware[] = [],
-> = CorePactGroupDefinerConfig<TPact, TMiddlewares, HonoFrameworkCtx>;
+  TMiddlewares extends readonly HonoAnyEndpointMiddleware[] = [],
+> = CorePactGroupDefinerConfig<TPact, TMiddlewares, HonoFrameworkContext>;
 
-export type PactGroupOptions = CorePactGroupOptions<MiddlewareHandler>;
+export type HonoPactGroupOptions = CorePactGroupOptions<MiddlewareHandler>;
 
 export type Logger = Pick<Console, "error">;
 

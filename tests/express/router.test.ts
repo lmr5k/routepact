@@ -4,7 +4,7 @@ import {
   createRouter,
   defineRouteGroup,
 } from "@routepact/express";
-import express from "express";
+import express, { type RequestHandler } from "express";
 import supertest from "supertest";
 import { describe, expect, it, vi } from "vitest";
 import z from "zod/v4";
@@ -231,6 +231,34 @@ describe("createRouter - HTTP requests", () => {
     const res = await supertest(makeApp(router)).get("/api/v1/users/1");
     expect(res.status).toBe(200);
     expect(res.body.name).toBe("u42");
+  });
+
+  it("allows express-, route-pact- and extending middlewares in route group definition", async () => {
+    const extendingMiddleware = createEndpointMiddleware(async () => ({
+      userId: "u42",
+    }));
+
+    let called = false;
+    const expressMiddleware: RequestHandler = (req, res, next) => {
+      called = true;
+    };
+
+    const router = createRouter({
+      basePath: "/api/v1",
+      routeGroups: [
+        defineRouteGroup(GetUserPacts, (on) => ({
+          getById: on.getById({
+            middlewares: [extendingMiddleware, expressMiddleware],
+            handler: (ctx) => ({ name: ctx.extensions.userId }),
+          }),
+        })),
+      ],
+    });
+
+    const res = await supertest(makeApp(router)).get("/api/v1/users/1");
+    expect(res.status).toBe(200);
+    expect(res.body.name).toBe("u42");
+    expect(called).toBe(true);
   });
 
   it("runs group-level middlewares before the handler", async () => {

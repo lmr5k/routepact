@@ -1,12 +1,13 @@
 import type { AnyPactGroup, AnyRoutePact } from "@routepact/core";
 import { buildRouteGroupEndpoints } from "@routepact/core";
 import type {
-  EndpointMiddlewareHandler,
-  ExpressEndpointMiddleware,
+  ExpressAnyEndpointMiddleware,
+  ExpressExtendingMiddleware,
   ExpressPactGroupDefiner,
   ExpressPactGroupOptions,
   ExpressRouteEndpoint,
   ExpressRouteGroup,
+  ExtendingMiddlewareHandler,
 } from "./types.js";
 
 /**
@@ -21,7 +22,7 @@ import type {
  */
 export function defineEndpoint<
   TPact extends AnyRoutePact,
-  const TMiddlewares extends readonly ExpressEndpointMiddleware[] = [],
+  const TMiddlewares extends readonly ExpressAnyEndpointMiddleware[] = [],
 >(
   config: ExpressRouteEndpoint<TPact, TMiddlewares>,
 ): ExpressRouteEndpoint<TPact, TMiddlewares> {
@@ -53,7 +54,7 @@ export function defineRouteGroup<TGroup extends AnyPactGroup>(
   factory: (on: ExpressPactGroupDefiner<TGroup>) => {
     [K in keyof TGroup]: ExpressRouteEndpoint<
       TGroup[K],
-      ExpressEndpointMiddleware[]
+      ExpressAnyEndpointMiddleware[]
     >;
   },
   options?: ExpressPactGroupOptions,
@@ -80,8 +81,8 @@ export function defineRouteGroup<TGroup extends AnyPactGroup>(
  * });
  */
 export function createEndpointMiddleware<TAdds extends object>(
-  handler: EndpointMiddlewareHandler<TAdds>,
-): ExpressEndpointMiddleware<TAdds> {
+  handler: ExtendingMiddlewareHandler<TAdds>,
+): ExpressExtendingMiddleware<TAdds> {
   return {
     _type: "endpoint",
     handler: async (req, res, next) => {

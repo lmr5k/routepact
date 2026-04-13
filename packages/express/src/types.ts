@@ -2,7 +2,7 @@ import type {
   AnyPactGroup,
   AnyRoutePact,
   CoreAnyRouteEndpoint,
-  CoreEndpointMiddleware,
+  CoreExtendingMiddleware,
   CorePactGroupDefiner,
   CorePactGroupDefinerConfig,
   CorePactGroupOptions,
@@ -51,12 +51,12 @@ export type PactServerResponse<TPact extends AnyRoutePact = AnyRoutePact> =
       : never
   >;
 
-// --- Endpoint middlewares ------------------------------------------------------
+// --- Extending middlewares ------------------------------------------------------
 
-export type ExpressEndpointMiddleware<TAdds extends object = object> =
-  CoreEndpointMiddleware<TAdds, PactServerRequestHandler>;
+export type ExpressExtendingMiddleware<TAdds extends object = object> =
+  CoreExtendingMiddleware<TAdds, PactServerRequestHandler>;
 
-export type EndpointMiddlewareHandler<TAdds extends object = object> = (
+export type ExtendingMiddlewareHandler<TAdds extends object = object> = (
   req: PactServerRequest,
   res: Response,
   next: NextFunction,
@@ -64,7 +64,7 @@ export type EndpointMiddlewareHandler<TAdds extends object = object> = (
 
 // --- Framework context (not exported — used only to build the aliases below) ---
 
-type ExpressFrameworkCtx = {
+type ExpressFrameworkContext = {
   req: Request;
   res: Response;
   next: NextFunction;
@@ -72,42 +72,37 @@ type ExpressFrameworkCtx = {
 
 // --- Handler context / route endpoint aliases (all derived from core) ----------
 
-/**
- * The typed context passed to every route handler.
- *
- * - `body`        - parsed & validated request body (never when no request schema)
- * - `params`      - path parameters extracted from the URL
- * - `query`       - parsed & validated query parameters (never when no query schema)
- * - `extensions`  - typed additions returned by endpoint middlewares
- * - `req`         - raw Express Request (headers, cookies, etc.)
- * - `res`         - raw Express Response (status codes, redirects, etc.)
- * - `next`        - Express NextFunction (pass errors, call next middleware)
- */
+export type ExpressAnyRequestHandler =
+  | RequestHandler
+  | PactServerRequestHandler;
+
+export type ExpressAnyEndpointMiddleware =
+  | ExpressAnyRequestHandler
+  | ExpressExtendingMiddleware;
+
 export type ExpressPactHandlerContext<
   TPact extends AnyRoutePact,
-  TMiddlewares extends readonly ExpressEndpointMiddleware[] = [],
-> = CorePactHandlerContext<TPact, TMiddlewares, ExpressFrameworkCtx>;
+  TMiddlewares extends readonly ExpressAnyEndpointMiddleware[] = [],
+> = CorePactHandlerContext<TPact, TMiddlewares, ExpressFrameworkContext>;
 
 export type ExpressRouteEndpoint<
   TPact extends AnyRoutePact,
-  TMiddlewares extends readonly ExpressEndpointMiddleware[] = [],
-> = CoreRouteEndpoint<TPact, TMiddlewares, ExpressFrameworkCtx>;
+  TMiddlewares extends readonly ExpressAnyEndpointMiddleware[] = [],
+> = CoreRouteEndpoint<TPact, TMiddlewares, ExpressFrameworkContext>;
 
 export type ExpressAnyRouteEndpoint = CoreAnyRouteEndpoint<
-  PactServerRequestHandler,
-  ExpressFrameworkCtx
+  ExpressFrameworkContext,
+  ExpressAnyRequestHandler
 >;
 
 export type ExpressRouteGroup = CoreRouteGroup<
-  ExpressFrameworkCtx,
-  RequestHandler,
-  PactServerRequestHandler
+  ExpressFrameworkContext,
+  ExpressAnyRequestHandler
 >;
 
 export type ExpressRouterConfig = CoreRouterConfig<
-  ExpressFrameworkCtx,
-  RequestHandler,
-  PactServerRequestHandler
+  ExpressFrameworkContext,
+  ExpressAnyRequestHandler
 >;
 
 /**
@@ -116,14 +111,16 @@ export type ExpressRouterConfig = CoreRouterConfig<
  * call site, enabling fully typed `ctx.extensions` without repeating the pact.
  */
 export type ExpressPactGroupDefiner<TGroup extends AnyPactGroup> =
-  CorePactGroupDefiner<TGroup, PactServerRequestHandler, ExpressFrameworkCtx>;
-
-export type { MergeMiddlewares };
+  CorePactGroupDefiner<
+    TGroup,
+    ExpressFrameworkContext,
+    ExpressAnyRequestHandler
+  >;
 
 export type ExpressPactGroupDefinerConfig<
   TPact extends AnyRoutePact,
-  TMiddlewares extends readonly ExpressEndpointMiddleware[] = [],
-> = CorePactGroupDefinerConfig<TPact, TMiddlewares, ExpressFrameworkCtx>;
+  TMiddlewares extends readonly ExpressAnyEndpointMiddleware[] = [],
+> = CorePactGroupDefinerConfig<TPact, TMiddlewares, ExpressFrameworkContext>;
 
 export type ExpressPactGroupOptions = CorePactGroupOptions<RequestHandler>;
 
