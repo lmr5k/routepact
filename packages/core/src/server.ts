@@ -69,15 +69,6 @@ export type MergeMiddlewares<
   : // biome-ignore lint/complexity/noBannedTypes: needed to extract the middlewares correctly
     {};
 
-// --- Shared validation runner ------------------------------------------------
-
-export async function runValidation(
-  schema: StandardSchemaObject,
-  value: unknown,
-): Promise<StandardSchemaV1.Result<Record<string, unknown>>> {
-  return schema["~standard"].validate(value);
-}
-
 // --- Handler context ---------------------------------------------------------
 
 /**
@@ -132,19 +123,28 @@ export type CoreAnyRouteEndpoint<
 
 export interface CoreRouteGroup<
   TFrameworkContext extends object = object,
-  TFrameworkHandler = unknown,
+  TFrameworkGlobalHandler = unknown,
+  TFrameworkEndpointHandler = unknown,
 > {
   description?: string;
-  middlewares?: TFrameworkHandler[];
-  endpoints?: CoreAnyRouteEndpoint<TFrameworkHandler, TFrameworkContext>[];
+  middlewares?: TFrameworkGlobalHandler[];
+  endpoints?: CoreAnyRouteEndpoint<
+    TFrameworkEndpointHandler,
+    TFrameworkContext
+  >[];
 }
 
 export interface CoreRouterConfig<
-  TFrameworkHandler = unknown,
   TFrameworkContext extends object = object,
+  TFrameworkGlobalHandler = unknown,
+  TFrameworkEndpointHandler = unknown,
 > {
   basePath: string;
-  routeGroups: CoreRouteGroup<TFrameworkContext, TFrameworkHandler>[];
+  routeGroups: CoreRouteGroup<
+    TFrameworkContext,
+    TFrameworkGlobalHandler,
+    TFrameworkEndpointHandler
+  >[];
 }
 
 // --- Pact group definer ------------------------------------------------------
@@ -177,9 +177,9 @@ export type CorePactGroupDefiner<
   ) => CoreRouteEndpoint<TGroup[K], TMiddlewares, TFrameworkCtx>;
 };
 
-export interface CorePactGroupOptions<TMiddlewareHandler = unknown> {
+export interface CorePactGroupOptions<TGlobalFrameworkHandler = unknown> {
   description?: string;
-  middlewares?: TMiddlewareHandler[];
+  middlewares?: TGlobalFrameworkHandler[];
 }
 
 // --- Route group builder -----------------------------------------------------
@@ -195,7 +195,7 @@ export function buildRouteGroupEndpoints<
   ) => {
     [K in keyof TGroup]: CoreRouteEndpoint<
       TGroup[K],
-      readonly CoreEndpointMiddleware<object, TFrameworkHandler>[],
+      CoreEndpointMiddleware<object, TFrameworkHandler>[],
       TFrameworkCtx
     >;
   },

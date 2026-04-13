@@ -1,13 +1,8 @@
-import {
-  buildRouteGroupEndpoints,
-  definePact,
-  definePactGroup,
-} from "@routepact/core";
+import { definePact, definePactGroup } from "@routepact/core";
 import {
   createEndpointMiddleware,
   createRouter,
   defineRouteGroup,
-  type ExpressPactGroupDefiner,
 } from "@routepact/express";
 import express from "express";
 import supertest from "supertest";

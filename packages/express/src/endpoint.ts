@@ -53,7 +53,7 @@ export function defineRouteGroup<TGroup extends AnyPactGroup>(
   factory: (on: ExpressPactGroupDefiner<TGroup>) => {
     [K in keyof TGroup]: ExpressRouteEndpoint<
       TGroup[K],
-      readonly ExpressEndpointMiddleware[]
+      ExpressEndpointMiddleware[]
     >;
   },
   options?: ExpressPactGroupOptions,

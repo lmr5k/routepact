@@ -14,7 +14,7 @@ import type {
   StandardSchemaObject,
   StandardSchemaV1,
 } from "@routepact/core";
-import type { NextFunction, Request, Response } from "express";
+import type { NextFunction, Request, RequestHandler, Response } from "express";
 
 // --- Express-specific request/response types -------------------------------------------
 
@@ -100,12 +100,14 @@ export type ExpressAnyRouteEndpoint = CoreAnyRouteEndpoint<
 
 export type ExpressRouteGroup = CoreRouteGroup<
   ExpressFrameworkCtx,
+  RequestHandler,
   PactServerRequestHandler
 >;
 
 export type ExpressRouterConfig = CoreRouterConfig<
-  PactServerRequestHandler,
-  ExpressFrameworkCtx
+  ExpressFrameworkCtx,
+  RequestHandler,
+  PactServerRequestHandler
 >;
 
 /**
@@ -123,8 +125,7 @@ export type ExpressPactGroupDefinerConfig<
   TMiddlewares extends readonly ExpressEndpointMiddleware[] = [],
 > = CorePactGroupDefinerConfig<TPact, TMiddlewares, ExpressFrameworkCtx>;
 
-export type ExpressPactGroupOptions =
-  CorePactGroupOptions<PactServerRequestHandler>;
+export type ExpressPactGroupOptions = CorePactGroupOptions<RequestHandler>;
 
 export type Logger = Pick<Console, "error">;
 
