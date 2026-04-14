@@ -63,9 +63,9 @@ export type ExtendingMiddlewareHandler<TAdds extends object = object> = (
 
 // --- Framework context (not exported — used only to build the aliases below) ---
 
-type ExpressFrameworkContext = {
-  req: Request;
-  res: Response;
+type ExpressFrameworkContext<TPact extends AnyRoutePact = AnyRoutePact> = {
+  req: PactServerRequest;
+  res: PactServerResponse<TPact>;
   next: NextFunction;
 };
 
@@ -82,12 +82,12 @@ export type ExpressAnyEndpointMiddleware =
 export type ExpressPactHandlerContext<
   TPact extends AnyRoutePact,
   TMiddlewares extends readonly ExpressAnyEndpointMiddleware[] = [],
-> = CorePactHandlerContext<TPact, TMiddlewares, ExpressFrameworkContext>;
+> = CorePactHandlerContext<TPact, TMiddlewares, ExpressFrameworkContext<TPact>>;
 
 export type ExpressRouteEndpoint<
   TPact extends AnyRoutePact,
   TMiddlewares extends readonly ExpressAnyEndpointMiddleware[] = [],
-> = CoreRouteEndpoint<TPact, TMiddlewares, ExpressFrameworkContext>;
+> = CoreRouteEndpoint<TPact, TMiddlewares, ExpressFrameworkContext<TPact>>;
 
 export type ExpressAnyRouteEndpoint = CoreAnyRouteEndpoint<
   ExpressFrameworkContext,
@@ -112,14 +112,18 @@ export type ExpressRouterConfig = CoreRouterConfig<
 export type ExpressPactGroupDefiner<TGroup extends AnyPactGroup> =
   CorePactGroupDefiner<
     TGroup,
-    ExpressFrameworkContext,
+    { [K in keyof TGroup]: ExpressFrameworkContext<TGroup[K]> },
     ExpressAnyRequestHandler
   >;
 
 export type ExpressPactGroupDefinerConfig<
   TPact extends AnyRoutePact,
   TMiddlewares extends readonly ExpressAnyEndpointMiddleware[] = [],
-> = CorePactGroupDefinerConfig<TPact, TMiddlewares, ExpressFrameworkContext>;
+> = CorePactGroupDefinerConfig<
+  TPact,
+  TMiddlewares,
+  ExpressFrameworkContext<TPact>
+>;
 
 export type ExpressPactGroupOptions = CorePactGroupOptions<RequestHandler>;
 

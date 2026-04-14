@@ -93,7 +93,11 @@ export type HonoRouterConfig = CoreRouterConfig<
  * call site, enabling fully typed `ctx.extensions` without repeating the pact.
  */
 export type HonoPactGroupDefiner<TGroup extends AnyPactGroup> =
-  CorePactGroupDefiner<TGroup, HonoFrameworkContext, MiddlewareHandler>;
+  CorePactGroupDefiner<
+    TGroup,
+    { [K in keyof TGroup]: HonoFrameworkContext },
+    MiddlewareHandler
+  >;
 
 export type HonoPactGroupDefinerConfig<
   TPact extends AnyRoutePact,

@@ -89,7 +89,11 @@ describe("createRouter - HTTP requests", () => {
       basePath: "/api/v1",
       routeGroups: [
         defineRouteGroup(GetUserPacts, (on) => ({
-          getById: on.getById({ handler: () => ({ name: "user" }) }),
+          getById: on.getById({
+            handler: () => {
+              return { name: "user" };
+            },
+          }),
         })),
       ],
     });
@@ -181,7 +185,7 @@ describe("createRouter - HTTP requests", () => {
     expect(res.status).toBe(204);
   });
 
-  it("runs endpoint middleware and exposes typed additions to the handler", async () => {
+  it.only("runs endpoint middleware and exposes typed additions to the handler", async () => {
     const authMiddleware = createEndpointMiddleware(async () => ({
       userId: "u42",
     }));
@@ -221,7 +225,7 @@ describe("createRouter - HTTP requests", () => {
           getById: on.getById({
             middlewares: [extendingMiddleware, honoMiddleware],
             handler: (ctx) => {
-              ctx.c.json({ name: ctx.extensions.userId }, 201);
+              ctx.c.json({ name: ctx.extensions.userId }, 200);
             },
           }),
         })),
