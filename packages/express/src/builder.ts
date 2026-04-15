@@ -1,7 +1,11 @@
-import { type AnyPact, RouterBuilder } from "@routepact/core";
+import {
+  createRouter as _createRouter,
+  defineMiddleware as _defineMiddleware,
+  type AnyPact,
+} from "@routepact/core";
 import type { ExpressFrameworkContext } from "./types.js";
 
-export function createRouter<TPact extends AnyPact>(pactGroup: TPact) {
-  // biome-ignore lint/complexity/noBannedTypes: inital extensions are empty object
-  return new RouterBuilder<TPact, {}, ExpressFrameworkContext>(pactGroup);
-}
+export const createRouter = <TPact extends AnyPact>(pact: TPact) =>
+  _createRouter<TPact, ExpressFrameworkContext>(pact);
+
+export const defineMiddleware = _defineMiddleware<ExpressFrameworkContext>();

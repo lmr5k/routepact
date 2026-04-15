@@ -1,5 +1,9 @@
 import { definePact } from "@routepact/core";
-import { createRouter, toExpressRouter } from "@routepact/express";
+import {
+  createRouter,
+  defineMiddleware,
+  toExpressRouter,
+} from "@routepact/express";
 import express from "express";
 import supertest from "supertest";
 import { describe, expect, it } from "vitest";
@@ -288,6 +292,93 @@ describe("toExpressRouter - HTTP requests", () => {
 
     await supertest(makeApp(toExpressRouter(built))).get("/users/1");
     expect(calls).toEqual(["router", "route", "handler"]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// defineMiddleware
+// ---------------------------------------------------------------------------
+
+describe("toExpressRouter - defineMiddleware", () => {
+  it("can be used at route level and exposes extensions to the handler", async () => {
+    const withUser = defineMiddleware(() => ({ userId: "u1" }));
+
+    const built = createRouter(GetUserPacts).routes({
+      getById: (r) =>
+        r
+          .use(withUser)
+          .handler(({ extensions }) => ({
+            status: 200,
+            body: { name: extensions.userId },
+          })),
+    });
+
+    const res = await supertest(makeApp(toExpressRouter(built))).get(
+      "/users/1",
+    );
+    expect(res.status).toBe(200);
+    expect(res.body.name).toBe("u1");
+  });
+
+  it("can be used at router level and runs for every route", async () => {
+    const calls: string[] = [];
+    const trackCall = defineMiddleware(() => {
+      calls.push("middleware");
+    });
+
+    const built = createRouter(GetUserPacts)
+      .use(trackCall)
+      .routes({
+        getById: (r) =>
+          r.handler(() => ({ status: 200, body: { name: "user" } })),
+      });
+
+    await supertest(makeApp(toExpressRouter(built))).get("/users/1");
+    expect(calls).toEqual(["middleware"]);
+  });
+
+  it("can be shared across multiple routes", async () => {
+    const withRole = defineMiddleware(() => ({ role: "admin" }));
+
+    const built = createRouter(GetAndPatchUserPacts).routes({
+      get: (r) =>
+        r
+          .use(withRole)
+          .handler(({ extensions }) => ({
+            status: 200,
+            body: { name: extensions.role },
+          })),
+      update: (r) =>
+        r.use(withRole).handler(() => ({ status: 204, body: undefined })),
+    });
+
+    const res = await supertest(makeApp(toExpressRouter(built))).get(
+      "/users/1",
+    );
+    expect(res.status).toBe(200);
+    expect(res.body.name).toBe("admin");
+  });
+
+  it("has access to the Express request via framework context", async () => {
+    const withHeader = defineMiddleware(({ req }) => ({
+      xCustom: req.headers["x-custom"] as string,
+    }));
+
+    const built = createRouter(GetUserPacts).routes({
+      getById: (r) =>
+        r
+          .use(withHeader)
+          .handler(({ extensions }) => ({
+            status: 200,
+            body: { name: extensions.xCustom },
+          })),
+    });
+
+    const res = await supertest(makeApp(toExpressRouter(built)))
+      .get("/users/1")
+      .set("x-custom", "hello");
+    expect(res.status).toBe(200);
+    expect(res.body.name).toBe("hello");
   });
 });
 

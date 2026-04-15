@@ -1,5 +1,10 @@
+import { RouterBuilder } from "./builder.js";
 import type { StandardSchemaV1 } from "./standard-schema.js";
-import type { StandardSchemaObject } from "./types.js";
+import type {
+  AnyPact,
+  SharedMiddlewareContext,
+  StandardSchemaObject,
+} from "./types.js";
 import { RequestValidationError } from "./validation-errors.js";
 
 export async function validateRequest(
@@ -28,4 +33,31 @@ export function validateResponse(
     );
   }
   return result;
+}
+
+export function createRouter<
+  TPact extends AnyPact,
+  TFrameworkCtx extends object = object,
+>(pact: TPact) {
+  // biome-ignore lint/complexity/noBannedTypes: initial extensions are empty object
+  return new RouterBuilder<TPact, {}, TFrameworkCtx>(pact);
+}
+
+export function defineMiddleware<TFrameworkCtx extends object = object>() {
+  function define<TAdds extends object>(
+    fn: (
+      ctx: SharedMiddlewareContext<TFrameworkCtx>,
+    ) => TAdds | Promise<TAdds>,
+  ): typeof fn;
+  function define(
+    fn: (
+      ctx: SharedMiddlewareContext<TFrameworkCtx>,
+    ) => void | Promise<void>,
+  ): typeof fn;
+  function define(
+    fn: (ctx: SharedMiddlewareContext<TFrameworkCtx>) => unknown,
+  ) {
+    return fn;
+  }
+  return define;
 }

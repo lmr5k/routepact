@@ -19,19 +19,19 @@ export class RouteBuilder<
 
   use<TAdds extends object>(
     fn: (
-      ctx: MiddlewareContext<TExtension, TFrameworkCtx, TRoute>,
+      ctx: MiddlewareContext<TFrameworkCtx, TExtension, TRoute>,
     ) => TAdds | Promise<TAdds>,
   ): RouteBuilder<TRoute, Merge<TExtension, TAdds>, TFrameworkCtx>;
 
   use(
     fn: (
-      ctx: MiddlewareContext<TExtension, TFrameworkCtx, TRoute>,
+      ctx: MiddlewareContext<TFrameworkCtx, TExtension, TRoute>,
     ) => void | Promise<void>,
   ): RouteBuilder<TRoute, TExtension, TFrameworkCtx>;
 
   use<TAdds extends object | never>(
     fn: (
-      ctx: MiddlewareContext<TExtension, TFrameworkCtx, TRoute>,
+      ctx: MiddlewareContext<TFrameworkCtx, TExtension, TRoute>,
     ) => void | Promise<void> | TAdds | Promise<TAdds>,
   ): RouteBuilder<TRoute, Merge<TExtension, TAdds>, TFrameworkCtx> {
     this._middlewares.push(fn);
@@ -65,17 +65,17 @@ export class RouterBuilder<
 
   public use<TAdds extends object>(
     fn: (
-      ctx: MiddlewareContext<TExtension, TFrameworkContext>,
+      ctx: MiddlewareContext<TFrameworkContext, TExtension>,
     ) => TAdds | Promise<TAdds>,
   ): RouterBuilder<TPact, Merge<TExtension, TAdds>, TFrameworkContext>;
 
   public use(
-    fn: (ctx: MiddlewareContext<TExtension, TFrameworkContext>) => void,
+    fn: (ctx: MiddlewareContext<TFrameworkContext, TExtension>) => void,
   ): RouterBuilder<TPact, TExtension, TFrameworkContext>;
 
   public use<TAdds extends object | never>(
     fn: (
-      ctx: MiddlewareContext<TExtension, TFrameworkContext>,
+      ctx: MiddlewareContext<TFrameworkContext, TExtension>,
     ) => TAdds | Promise<TAdds> | void | Promise<void>,
   ): RouterBuilder<TPact, Merge<TExtension, TAdds>, TFrameworkContext> {
     this._middlewares.push(fn);

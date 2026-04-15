@@ -1,7 +1,11 @@
-import { type AnyPact, RouterBuilder } from "@routepact/core";
+import {
+  createRouter as _createRouter,
+  defineMiddleware as _defineMiddleware,
+  type AnyPact,
+} from "@routepact/core";
 import type { HonoFrameworkContext } from "./types.js";
 
-export function createRouter<TPact extends AnyPact>(pactGroup: TPact) {
-  // biome-ignore lint/complexity/noBannedTypes: initial extensions are empty object
-  return new RouterBuilder<TPact, {}, HonoFrameworkContext>(pactGroup);
-}
+export const createRouter = <TPact extends AnyPact>(pact: TPact) =>
+  _createRouter<TPact, HonoFrameworkContext>(pact);
+
+export const defineMiddleware = _defineMiddleware<HonoFrameworkContext>();
