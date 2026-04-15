@@ -1,3 +1,4 @@
+import type { Merge } from "./type.utils.js";
 import type {
   AnyPact,
   AnyPactRoute,
@@ -14,27 +15,31 @@ export class RouteBuilder<
   TExtension extends Record<string, unknown>,
   TFrameworkCtx,
 > {
-  _middlewares: MiddlewareHandler<TExtension, TFrameworkCtx>[] = [];
+  _middlewares: MiddlewareHandler<TExtension, TFrameworkCtx, TRoute>[] = [];
 
   use<TAdds extends object>(
     fn: (
-      ctx: MiddlewareContext<TExtension, TFrameworkCtx>,
+      ctx: MiddlewareContext<TExtension, TFrameworkCtx, TRoute>,
     ) => TAdds | Promise<TAdds>,
-  ): RouteBuilder<TRoute, TExtension & TAdds, TFrameworkCtx>;
+  ): RouteBuilder<TRoute, Merge<TExtension, TAdds>, TFrameworkCtx>;
 
   use(
     fn: (
-      ctx: MiddlewareContext<TExtension, TFrameworkCtx>,
+      ctx: MiddlewareContext<TExtension, TFrameworkCtx, TRoute>,
     ) => void | Promise<void>,
   ): RouteBuilder<TRoute, TExtension, TFrameworkCtx>;
 
   use<TAdds extends object | never>(
     fn: (
-      ctx: MiddlewareContext<TExtension, TFrameworkCtx>,
+      ctx: MiddlewareContext<TExtension, TFrameworkCtx, TRoute>,
     ) => void | Promise<void> | TAdds | Promise<TAdds>,
-  ): RouteBuilder<TRoute, TExtension & TAdds, TFrameworkCtx> {
+  ): RouteBuilder<TRoute, Merge<TExtension, TAdds>, TFrameworkCtx> {
     this._middlewares.push(fn);
-    return this as RouteBuilder<TRoute, TExtension & TAdds, TFrameworkCtx>;
+    return this as RouteBuilder<
+      TRoute,
+      Merge<TExtension, TAdds>,
+      TFrameworkCtx
+    >;
   }
 
   handler(
@@ -62,7 +67,7 @@ export class RouterBuilder<
     fn: (
       ctx: MiddlewareContext<TExtension, TFrameworkContext>,
     ) => TAdds | Promise<TAdds>,
-  ): RouterBuilder<TPact, TExtension & TAdds, TFrameworkContext>;
+  ): RouterBuilder<TPact, Merge<TExtension, TAdds>, TFrameworkContext>;
 
   public use(
     fn: (ctx: MiddlewareContext<TExtension, TFrameworkContext>) => void,
@@ -72,10 +77,14 @@ export class RouterBuilder<
     fn: (
       ctx: MiddlewareContext<TExtension, TFrameworkContext>,
     ) => TAdds | Promise<TAdds> | void | Promise<void>,
-  ): RouterBuilder<TPact, TExtension & TAdds, TFrameworkContext> {
+  ): RouterBuilder<TPact, Merge<TExtension, TAdds>, TFrameworkContext> {
     this._middlewares.push(fn);
 
-    return this as RouterBuilder<TPact, TExtension & TAdds, TFrameworkContext>;
+    return this as RouterBuilder<
+      TPact,
+      Merge<TExtension, TAdds>,
+      TFrameworkContext
+    >;
   }
 
   routes(

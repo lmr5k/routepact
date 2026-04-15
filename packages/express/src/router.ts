@@ -18,23 +18,23 @@ function registerHttpMethod(
   router: Router,
   path: string,
   method: HttpMethod,
-  handler: express.RequestHandler,
+  ...handlers: express.RequestHandler[]
 ): void {
   switch (method) {
     case "get":
-      router.get(path, handler);
+      router.get(path, ...handlers);
       break;
     case "post":
-      router.post(path, handler);
+      router.post(path, ...handlers);
       break;
     case "put":
-      router.put(path, handler);
+      router.put(path, ...handlers);
       break;
     case "patch":
-      router.patch(path, handler);
+      router.patch(path, ...handlers);
       break;
     case "delete":
-      router.delete(path, handler);
+      router.delete(path, ...handlers);
       break;
     default:
       exhaustiveGuard(method);
@@ -80,10 +80,73 @@ export function toExpressRouter(
       const handlerFn = rawHandler._handler;
 
       try {
+        const validationMiddleware: express.RequestHandler = async (
+          req: RoutePactRequest,
+          _res,
+          next,
+        ) => {
+          try {
+            const query = route.query
+              ? await validateRequest(route.query, req.query)
+              : req.query;
+
+            const body = route.request
+              ? await validateRequest(route.request, req.body)
+              : req.body;
+
+            req._routepact = { ...req._routepact, query, body };
+            next();
+          } catch (err) {
+            next(err);
+          }
+        };
+
+        const expressMiddlewares = routeMiddlewares.map(
+          (middleware) =>
+            async (
+              req: RoutePactRequest,
+              res: express.Response,
+              next: express.NextFunction,
+            ) => {
+              try {
+                const extensions = req._routepact?.extensions ?? {};
+                const params = Object.fromEntries(
+                  Object.entries(req.params).filter(
+                    (entry): entry is [string, string] =>
+                      !Array.isArray(entry[1]),
+                  ),
+                );
+                const query = req._routepact?.query ?? req.query;
+                const body = req._routepact?.body ?? req.body;
+                const result = await middleware({
+                  extensions,
+                  params,
+                  query,
+                  body,
+                  req,
+                  res,
+                  next,
+                  // biome-ignore lint/suspicious/noExplicitAny: route type is erased in FinalizedRoute
+                } as any);
+                if (result != null) {
+                  req._routepact = {
+                    ...req._routepact,
+                    extensions: { ...extensions, ...result },
+                  };
+                }
+                next();
+              } catch (err) {
+                next(err);
+              }
+            },
+        );
+
         registerHttpMethod(
           router,
           route.path,
           method,
+          validationMiddleware,
+          ...expressMiddlewares,
           async (req: RoutePactRequest, res, next) => {
             try {
               const params = Object.fromEntries(
@@ -93,21 +156,10 @@ export function toExpressRouter(
                 ),
               );
 
-              const query = route.query
-                ? await validateRequest(route.query, req.query)
-                : req.query;
+              const query = req._routepact?.query ?? req.query;
+              const body = req._routepact?.body ?? req.body;
 
-              const body = route.request
-                ? await validateRequest(route.request, req.body)
-                : req.body;
-
-              const extensions: Record<string, unknown> = {};
-              for (const middleware of routeMiddlewares) {
-                const result = await middleware({ extensions, req, res, next });
-                if (result != null) {
-                  Object.assign(extensions, result);
-                }
-              }
+              const extensions = req._routepact?.extensions ?? {};
 
               const handlerResult = await handlerFn({
                 params,

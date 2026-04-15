@@ -4,5 +4,6 @@ export * from "./core.utils.js";
 export * from "./guards.js";
 export * from "./server.utils.js";
 export * from "./standard-schema.js";
+export * from "./type.utils.js";
 export * from "./types.js";
 export * from "./validation-errors.js";

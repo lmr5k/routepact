@@ -32,19 +32,24 @@ export type AnyPact = Record<string, AnyPactRoute>;
 
 // --- Builder type defintions --------------------------------------------------------
 
-export type MiddlewareHandler<
-  TExtension extends Record<string, unknown>,
-  TFrameworkContext,
-> = (
-  ctx: MiddlewareContext<TExtension, TFrameworkContext>,
-) => object | Promise<object> | void | Promise<void>;
-
 export type MiddlewareContext<
   TExtension extends Record<string, unknown>,
   TFrameworkContext,
+  TRoute extends AnyPactRoute = AnyPactRoute,
 > = {
   extensions: TExtension;
+  params: RouteParams<TRoute>;
+  query: RouteQuery<TRoute>;
+  body: RouteRequest<TRoute>;
 } & TFrameworkContext;
+
+export type MiddlewareHandler<
+  TExtension extends Record<string, unknown>,
+  TFrameworkContext,
+  TRoute extends AnyPactRoute = AnyPactRoute,
+> = (
+  ctx: MiddlewareContext<TExtension, TFrameworkContext, TRoute>,
+) => object | Promise<object> | void | Promise<void>;
 
 export type HandlerContext<
   TRoute extends AnyPactRoute,

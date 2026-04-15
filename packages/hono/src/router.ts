@@ -1,217 +1,184 @@
 import {
-  type AnyPactRoute,
+  type BuiltRouter,
   exhaustiveGuard,
   type HttpMethod,
+  isFinalizedRoute,
+  ResponseValidationError,
+  validateRequest,
+  validateResponse,
 } from "@routepact/core";
-import type { MiddlewareHandler } from "hono";
-import { Hono } from "hono";
+import { Hono, type MiddlewareHandler } from "hono";
 import { every } from "hono/combine";
-import type {
-  HonoAnyRouteEndpoint,
-  HonoPactHandlerContext,
-  HonoRouteGroup,
-  HonoRouterConfig,
-  RouterOptions,
-} from "./types.js";
-import {
-  ROUTEPACT_BODY_KEY,
-  ROUTEPACT_EXTENSIONS_KEY,
-  ROUTEPACT_QUERY_KEY,
-} from "./types.js";
-import {
-  createQueryValidationMiddleware,
-  createRequestValidationMiddleware,
-  validateResponseBody,
-} from "./validation.js";
+import type { ContentfulStatusCode, StatusCode } from "hono/utils/http-status";
+import type { HonoFrameworkContext, RouterOptions } from "./types.js";
 
-function validateRouteConfig(config: HonoRouterConfig): void {
-  if (!config.basePath || !config.basePath.startsWith("/")) {
-    throw new Error(
-      "Router configuration must have a basePath starting with '/'",
-    );
-  }
-
-  if (!config.routeGroups || config.routeGroups.length === 0) {
-    throw new Error("Router configuration must have at least one route group");
-  }
-}
-
-function buildMiddlewareChain(
-  endpoint: HonoAnyRouteEndpoint,
-): MiddlewareHandler[] {
-  const middlewares: MiddlewareHandler[] = [];
-
-  for (const middleware of endpoint.middlewares ?? []) {
-    if ("handler" in middleware) {
-      middlewares.push(middleware.handler);
-    } else {
-      middlewares.push(middleware);
-    }
-  }
-
-  if (endpoint.pact?.query) {
-    middlewares.push(createQueryValidationMiddleware(endpoint.pact.query));
-  }
-
-  if (endpoint.pact?.request) {
-    middlewares.push(createRequestValidationMiddleware(endpoint.pact.request));
-  }
-
-  return middlewares;
-}
-
-function wrapHandler(endpoint: HonoAnyRouteEndpoint): MiddlewareHandler {
-  return async (c) => {
-    const body = c.get(ROUTEPACT_BODY_KEY);
-    const query = c.get(ROUTEPACT_QUERY_KEY);
-    const extensions =
-      (c.get(ROUTEPACT_EXTENSIONS_KEY) as Record<string, unknown>) ?? {};
-    const params = c.req.param();
-
-    const ctx = {
-      body: body ?? undefined,
-      params: params ?? {},
-      query: query ?? {},
-      extensions,
-      c,
-    } as HonoPactHandlerContext<AnyPactRoute>;
-
-    const result = await endpoint.handler(ctx);
-
-    if (result !== undefined) {
-      const { status = 200, body } = result;
-
-      if (body !== undefined) {
-        if (endpoint.pact?.response) {
-          const validated = await validateResponseBody(
-            endpoint.pact.response,
-            body,
-          );
-
-          return c.json(validated, status);
-        }
-
-        return c.json(body, status);
-      }
-
-      return c.body(null, status);
-    }
-
-    return c.body(null, 204);
-  };
-}
+const ROUTEPACT_QUERY = "routepact_query";
+const ROUTEPACT_BODY = "routepact_body";
+const ROUTEPACT_EXTENSIONS = "routepact_extensions";
 
 function registerHttpMethod(
   app: Hono,
   path: string,
   method: HttpMethod,
-  middlewares: MiddlewareHandler[],
-  handler: MiddlewareHandler,
+  ...handlers: MiddlewareHandler[]
 ): void {
   switch (method) {
     case "get":
-      app.get(path, every(...middlewares), handler);
+      app.get(path, every(...handlers));
       break;
     case "post":
-      app.post(path, every(...middlewares), handler);
+      app.post(path, every(...handlers));
       break;
     case "put":
-      app.put(path, every(...middlewares), handler);
+      app.put(path, every(...handlers));
       break;
     case "patch":
-      app.patch(path, every(...middlewares), handler);
+      app.patch(path, every(...handlers));
       break;
     case "delete":
-      app.delete(path, every(...middlewares), handler);
+      app.delete(path, every(...handlers));
       break;
     default:
       exhaustiveGuard(method);
   }
 }
 
-function processEndpoint(
-  endpoint: HonoAnyRouteEndpoint,
-  app: Hono,
-  registeredRoutes: Set<string>,
-  groupMiddlewares: MiddlewareHandler[] = [],
-): void {
-  const path = endpoint.pact.path;
-  const method = endpoint.pact.method.toLowerCase() as HttpMethod;
-  const routeKey = `${path}:${method}`;
-
-  if (registeredRoutes.has(routeKey)) {
-    throw new Error(
-      `Duplicate route detected: [${method.toUpperCase()}] ${path}. ` +
-        `Each endpoint must have a unique combination of path and HTTP method.`,
-    );
-  }
-  registeredRoutes.add(routeKey);
-
-  const middlewareChain = [
-    ...groupMiddlewares,
-    ...buildMiddlewareChain(endpoint),
-  ];
-
-  try {
-    registerHttpMethod(
-      app,
-      path,
-      method,
-      middlewareChain,
-      wrapHandler(endpoint),
-    );
-  } catch (error) {
-    throw new Error(
-      `Failed to register endpoint [${method.toUpperCase()}] ${path}`,
-      { cause: error },
-    );
-  }
-}
-
-function processRouteGroup(
-  group: HonoRouteGroup,
-  app: Hono,
-  registeredRoutes: Set<string>,
-): void {
-  const groupMiddlewares: MiddlewareHandler[] = group.middlewares ?? [];
-
-  for (const endpoint of group.endpoints ?? []) {
-    try {
-      processEndpoint(endpoint, app, registeredRoutes, groupMiddlewares);
-    } catch (error) {
-      throw new Error("Error processing endpoint", { cause: error });
-    }
-  }
-}
-
-/**
- * Sets up API routes based on the provided configuration.
- *
- * @param config - Router configuration containing basePath and route groups
- * @param options - Optional configuration: logger (default: console)
- * @returns Hono app with all configured routes mounted at `config.basePath`
- */
-export function createRouter(
-  config: HonoRouterConfig,
+export function toHonoRouter(
+  built: BuiltRouter<HonoFrameworkContext>,
   options: RouterOptions = {},
 ): Hono {
   const { logger = console } = options;
-
-  validateRouteConfig(config);
-
-  const rootApp = new Hono();
-  const versionApp = new Hono();
-
+  const app = new Hono();
   const registeredRoutes = new Set<string>();
 
   try {
-    for (const group of config.routeGroups) {
-      processRouteGroup(group, versionApp, registeredRoutes);
+    for (const [key, route] of Object.entries(built.pact)) {
+      const rawHandler = built._handlers[key];
+      if (!rawHandler) {
+        throw new Error(`Missing handler for route "${key}"`);
+      }
+
+      const method = route.method.toLowerCase() as HttpMethod;
+      const routeKey = `${route.path}:${method}`;
+
+      if (registeredRoutes.has(routeKey)) {
+        throw new Error(
+          `Duplicate route detected: [${method.toUpperCase()}] ${route.path}. ` +
+            `Each endpoint must have a unique combination of path and HTTP method.`,
+        );
+      }
+      registeredRoutes.add(routeKey);
+
+      if (!isFinalizedRoute(rawHandler)) {
+        throw new Error(
+          `Handler for route "${key}" is not a finalized route. Use RouteBuilder.handler() to finalize it.`,
+        );
+      }
+
+      const routeMiddlewares = [
+        ...built._middlewares,
+        ...rawHandler._middlewares,
+      ];
+      const handlerFn = rawHandler._handler;
+
+      try {
+        const validationMiddleware: MiddlewareHandler = async (c, next) => {
+          const rawQuery = c.req.query();
+          const query = route.query
+            ? await validateRequest(route.query, rawQuery)
+            : rawQuery;
+
+          const rawBody = route.request
+            ? await c.req.json().catch(() => undefined)
+            : undefined;
+          const body = route.request
+            ? await validateRequest(route.request, rawBody)
+            : rawBody;
+
+          c.set(ROUTEPACT_QUERY, query);
+          c.set(ROUTEPACT_BODY, body);
+          await next();
+        };
+
+        const honoMiddlewares = routeMiddlewares.map(
+          (middleware): MiddlewareHandler =>
+            async (c, next) => {
+              const extensions =
+                (c.get(ROUTEPACT_EXTENSIONS) as Record<string, unknown>) ?? {};
+              const params = c.req.param();
+              const query =
+                (c.get(ROUTEPACT_QUERY) as Record<string, unknown>) ??
+                c.req.query();
+              const body = c.get(ROUTEPACT_BODY);
+              const result = await middleware({
+                extensions,
+                params,
+                query,
+                body,
+                c,
+                // biome-ignore lint/suspicious/noExplicitAny: route type is erased in FinalizedRoute
+              } as any);
+              if (result != null) {
+                c.set(ROUTEPACT_EXTENSIONS, { ...extensions, ...result });
+              }
+              await next();
+            },
+        );
+
+        registerHttpMethod(
+          app,
+          route.path,
+          method,
+          validationMiddleware,
+          every(...honoMiddlewares),
+          async (c) => {
+            const params = c.req.param();
+            const query = c.get(ROUTEPACT_QUERY) ?? c.req.query();
+            const body = c.get(ROUTEPACT_BODY);
+            const extensions = c.get(ROUTEPACT_EXTENSIONS) ?? {};
+
+            const handlerResult = await handlerFn({
+              params,
+              query,
+              body,
+              extensions,
+              c,
+              // biome-ignore lint/suspicious/noExplicitAny: framework ctx cast
+            } as any);
+
+            if (handlerResult === undefined) {
+              return c.body(null, 204);
+            }
+
+            const { status = 200, body: responseBody } = handlerResult as {
+              status?: StatusCode;
+              body: unknown;
+            };
+
+            if (route.response && responseBody !== undefined) {
+              const validation = validateResponse(route.response, responseBody);
+              if ("issues" in validation) {
+                throw new ResponseValidationError(validation.issues);
+              }
+              return c.json(validation.value, status as ContentfulStatusCode);
+            }
+
+            if (responseBody !== undefined) {
+              return c.json(responseBody, status as ContentfulStatusCode);
+            }
+
+            return c.body(null, status as StatusCode);
+          },
+        );
+      } catch (error) {
+        throw new Error(
+          `Failed to register endpoint [${method.toUpperCase()}] ${route.path}`,
+          { cause: error },
+        );
+      }
     }
 
-    rootApp.route(config.basePath, versionApp);
-
-    return rootApp;
+    return app;
   } catch (error) {
     logger.error(
       `Failed to setup API routes: ${error instanceof Error ? error.message : String(error)}`,

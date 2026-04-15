@@ -1,4 +1,4 @@
-import { definePact, definePact } from "@routepact/core";
+import { definePact } from "@routepact/core";
 import { createRouter, toExpressRouter } from "@routepact/express";
 import express from "express";
 import supertest from "supertest";
@@ -193,6 +193,60 @@ describe("toExpressRouter - HTTP requests", () => {
       .send({ name: "test" });
 
     expect(res.status).toBe(204);
+  });
+
+  it("makes params available to route-level middleware", async () => {
+    const built = createRouter(GetUserPacts).routes({
+      getById: (r) =>
+        r
+          .use(({ params }) => ({ capturedId: params.id }))
+          .handler(({ extensions }) => ({
+            status: 200,
+            body: { name: extensions.capturedId },
+          })),
+    });
+
+    const res = await supertest(makeApp(toExpressRouter(built))).get(
+      "/users/99",
+    );
+    expect(res.status).toBe(200);
+    expect(res.body.name).toBe("99");
+  });
+
+  it("makes validated body available to route-level middleware", async () => {
+    const built = createRouter(CreateUserPacts).routes({
+      create: (r) =>
+        r
+          .use(({ body }) => ({ capturedName: body.name }))
+          .handler(({ extensions }) => ({
+            status: 201,
+            body: undefined,
+          })),
+    });
+
+    const res = await supertest(makeApp(toExpressRouter(built)))
+      .post("/users")
+      .send({ name: "alice" });
+
+    expect(res.status).toBe(201);
+  });
+
+  it("makes validated query available to route-level middleware", async () => {
+    const built = createRouter(SearchUsersPacts).routes({
+      search: (r) =>
+        r
+          .use(({ query }) => ({ capturedQ: query.q }))
+          .handler(({ extensions }) => ({
+            status: 200,
+            body: { name: extensions.capturedQ },
+          })),
+    });
+
+    const res = await supertest(makeApp(toExpressRouter(built))).get(
+      "/users/search?q=bob",
+    );
+    expect(res.status).toBe(200);
+    expect(res.body.name).toBe("bob");
   });
 
   it("runs route-level middleware and exposes typed additions to the handler", async () => {
