@@ -1,16 +1,16 @@
 import {
-  type AnyRoutePact,
+  type AnyPactRoute,
   definePact,
   type ExpectedParams,
   type ExtractParams,
   type HasParams,
-  type PactParams,
-  type PactQuery,
-  type PactRequest,
-  type PactResponse,
   type PayloadOption,
   type QueryOption,
   type RouteOptionsRequired,
+  type RouteParams,
+  type RouteQuery,
+  type RouteRequest,
+  type RouteResponse,
 } from "@routepact/core";
 import { describe, expectTypeOf, it } from "vitest";
 import z from "zod/v4";
@@ -105,59 +105,59 @@ describe("ExpectedParams", () => {
 
 describe("PactRequest", () => {
   it("infers request body type from schema", () => {
-    expectTypeOf<PactRequest<typeof postPact>>().toEqualTypeOf<{
+    expectTypeOf<RouteRequest<typeof postPact>>().toEqualTypeOf<{
       name: string;
       email: string;
     }>();
   });
 
   it("is never when no request schema", () => {
-    expectTypeOf<PactRequest<typeof getPact>>().toBeNever();
+    expectTypeOf<RouteRequest<typeof getPact>>().toBeNever();
   });
 });
 
 describe("PactResponse", () => {
   it("infers response type from schema", () => {
-    expectTypeOf<PactResponse<typeof getWithParamsPact>>().toEqualTypeOf<{
+    expectTypeOf<RouteResponse<typeof getWithParamsPact>>().toEqualTypeOf<{
       id: string;
       name: string;
     }>();
   });
 
   it("is never when no response schema", () => {
-    expectTypeOf<PactResponse<typeof getPact>>().toBeNever();
+    expectTypeOf<RouteResponse<typeof getPact>>().toBeNever();
   });
 });
 
 describe("PactParams", () => {
   it("infers params from path", () => {
-    expectTypeOf<PactParams<typeof getWithParamsPact>>().toEqualTypeOf<{
+    expectTypeOf<RouteParams<typeof getWithParamsPact>>().toEqualTypeOf<{
       id: string;
     }>();
   });
 
   it("infers multiple params", () => {
-    expectTypeOf<PactParams<typeof getWithMultiParamsPact>>().toEqualTypeOf<{
+    expectTypeOf<RouteParams<typeof getWithMultiParamsPact>>().toEqualTypeOf<{
       orgId: string;
       userId: string;
     }>();
   });
 
   it("is never when path has no params", () => {
-    expectTypeOf<PactParams<typeof getPact>>().toBeNever();
+    expectTypeOf<RouteParams<typeof getPact>>().toBeNever();
   });
 });
 
 describe("PactQuery", () => {
   it("infers query type from schema", () => {
-    expectTypeOf<PactQuery<typeof getWithQueryPact>>().toEqualTypeOf<{
+    expectTypeOf<RouteQuery<typeof getWithQueryPact>>().toEqualTypeOf<{
       page?: string;
       sort: string;
     }>();
   });
 
   it("is never when no query schema", () => {
-    expectTypeOf<PactQuery<typeof getPact>>().toBeNever();
+    expectTypeOf<RouteQuery<typeof getPact>>().toBeNever();
   });
 });
 
@@ -217,18 +217,18 @@ describe("RouteOptionsRequired", () => {
 
 describe("AnyRoutePact assignability", () => {
   it("accepts a pact with all schemas", () => {
-    expectTypeOf(postPact).toExtend<AnyRoutePact>();
+    expectTypeOf(postPact).toExtend<AnyPactRoute>();
   });
 
   it("accepts a pact with no schemas", () => {
-    expectTypeOf(getPact).toExtend<AnyRoutePact>();
+    expectTypeOf(getPact).toExtend<AnyPactRoute>();
   });
 
   it("accepts a pact with only response", () => {
-    expectTypeOf(getWithParamsPact).toExtend<AnyRoutePact>();
+    expectTypeOf(getWithParamsPact).toExtend<AnyPactRoute>();
   });
 
   it("accepts a pact with only query", () => {
-    expectTypeOf(getWithQueryPact).toExtend<AnyRoutePact>();
+    expectTypeOf(getWithQueryPact).toExtend<AnyPactRoute>();
   });
 });

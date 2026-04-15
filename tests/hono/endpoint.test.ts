@@ -1,4 +1,4 @@
-import { definePact, definePactGroup } from "@routepact/core";
+import { definePact, definePact } from "@routepact/core";
 import {
   createEndpointMiddleware,
   defineEndpoint,
@@ -22,7 +22,7 @@ const pactWithSchemas = definePact({
   query: z.object({ filter: z.string().optional() }),
 });
 
-const UserPacts = definePactGroup({
+const UserPacts = definePact({
   list: simplePact,
   getById: pactWithSchemas,
 });
@@ -49,7 +49,7 @@ async function makeContext() {
 describe("definePactGroup", () => {
   it("returns the group object as-is", () => {
     const group = { list: simplePact };
-    expect(definePactGroup(group)).toBe(group);
+    expect(definePact(group)).toBe(group);
   });
 });
 
@@ -132,7 +132,7 @@ describe("defineRouteGroup", () => {
   });
 
   it("produces an empty endpoints array for an empty pact group", () => {
-    const EmptyPacts = definePactGroup({});
+    const EmptyPacts = definePact({});
     const result = defineRouteGroup(EmptyPacts, () => ({}));
     expect(result.endpoints).toHaveLength(0);
   });

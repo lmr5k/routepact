@@ -1,6 +1,6 @@
 import type {
-  AnyPactGroup,
-  AnyRoutePact,
+  AnyPact,
+  AnyPactRoute,
   CoreAnyRouteEndpoint,
   CoreExtendingMiddleware,
   CorePactGroupDefiner,
@@ -63,12 +63,12 @@ export type HonoAnyEndpointMiddleware =
  * - `c`           - raw Hono Context (headers, cookies, custom responses, etc.)
  */
 export type HonoPactHandlerContext<
-  TPact extends AnyRoutePact,
+  TPact extends AnyPactRoute,
   TMiddlewares extends readonly HonoAnyEndpointMiddleware[] = [],
 > = CorePactHandlerContext<TPact, TMiddlewares, HonoFrameworkContext>;
 
 export type HonoRouteEndpoint<
-  TPact extends AnyRoutePact,
+  TPact extends AnyPactRoute,
   TMiddlewares extends readonly HonoAnyEndpointMiddleware[] = [],
 > = CoreRouteEndpoint<TPact, TMiddlewares, HonoFrameworkContext>;
 
@@ -92,15 +92,14 @@ export type HonoRouterConfig = CoreRouterConfig<
  * Each function infers `TMiddlewares` from the `middlewares` array at the
  * call site, enabling fully typed `ctx.extensions` without repeating the pact.
  */
-export type HonoPactGroupDefiner<TGroup extends AnyPactGroup> =
-  CorePactGroupDefiner<
-    TGroup,
-    { [K in keyof TGroup]: HonoFrameworkContext },
-    MiddlewareHandler
-  >;
+export type HonoPactGroupDefiner<TGroup extends AnyPact> = CorePactGroupDefiner<
+  TGroup,
+  { [K in keyof TGroup]: HonoFrameworkContext },
+  MiddlewareHandler
+>;
 
 export type HonoPactGroupDefinerConfig<
-  TPact extends AnyRoutePact,
+  TPact extends AnyPactRoute,
   TMiddlewares extends readonly HonoAnyEndpointMiddleware[] = [],
 > = CorePactGroupDefinerConfig<TPact, TMiddlewares, HonoFrameworkContext>;
 

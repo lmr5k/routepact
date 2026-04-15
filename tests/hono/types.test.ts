@@ -1,9 +1,9 @@
 import {
-  type AnyRoutePact,
+  type AnyPactRoute,
   definePact,
-  definePactGroup,
+  definePact,
   type MergeMiddlewares,
-  type PactResponse,
+  type RouteResponse,
 } from "@routepact/core";
 import {
   createEndpointMiddleware,
@@ -114,12 +114,12 @@ describe("HonoPactHandlerContext with middlewares", () => {
 
 describe("RouteEndpoint handler", () => {
   it("handler response type matches pact response schema", () => {
-    expectTypeOf<PactResponse<typeof getPact>>().toEqualTypeOf<{
+    expectTypeOf<RouteResponse<typeof getPact>>().toEqualTypeOf<{
       id: string;
       name: string;
     }>();
 
-    expectTypeOf<PactResponse<typeof postPact>>().toEqualTypeOf<{
+    expectTypeOf<RouteResponse<typeof postPact>>().toEqualTypeOf<{
       id: string;
       name: string;
     }>();
@@ -131,7 +131,7 @@ describe("RouteEndpoint handler", () => {
       handler: (ctx) => {
         expectTypeOf(ctx.body).toEqualTypeOf<{ name: string }>();
         expectTypeOf(ctx.query).toEqualTypeOf<{ dry?: string }>();
-        return { id: "1", name: ctx.body.name };
+        return { body: { id: "1", name: ctx.body.name } };
       },
     });
   });
@@ -148,7 +148,7 @@ describe("RouteEndpoint handler", () => {
         expectTypeOf(ctx.extensions).toExtend<{
           user: { id: string };
         }>();
-        return { id: "1", name: "Alice" };
+        return { body: { id: "1", name: "Alice" } };
       },
     });
   });
@@ -160,25 +160,25 @@ describe("AnyRouteEndpoint assignability", () => {
   it("factory builders produce correctly typed endpoints", () => {
     const withUser = createEndpointMiddleware(async () => ({ user: "test" }));
 
-    const TestPacts = definePactGroup({ post: postPact, get: getPact });
+    const TestPacts = definePact({ post: postPact, get: getPact });
 
     defineRouteGroup(TestPacts, (on) => ({
       post: on.post({
-        handler: ({ body }) => ({ id: "1", name: body.name }),
+        handler: ({ body }) => ({ body: { id: "1", name: body.name } }),
       }),
       get: on.get({
         middlewares: [withUser],
         handler: (ctx) => {
           expectTypeOf(ctx.extensions).toExtend<{ user: string }>();
-          return { id: "1", name: "Alice" };
+          return { body: { id: "1", name: "Alice" } };
         },
       }),
     }));
   });
 
   it("pact is assignable to AnyRoutePact", () => {
-    expectTypeOf(postPact).toExtend<AnyRoutePact>();
-    expectTypeOf(getPact).toExtend<AnyRoutePact>();
-    expectTypeOf(getWithParamsPact).toExtend<AnyRoutePact>();
+    expectTypeOf(postPact).toExtend<AnyPactRoute>();
+    expectTypeOf(getPact).toExtend<AnyPactRoute>();
+    expectTypeOf(getWithParamsPact).toExtend<AnyPactRoute>();
   });
 });

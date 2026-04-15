@@ -1,4 +1,4 @@
-import type { AnyPactGroup, AnyRoutePact } from "@routepact/core";
+import type { AnyPact, AnyPactRoute } from "@routepact/core";
 import { buildRouteGroupEndpoints } from "@routepact/core";
 import {
   type HonoAnyEndpointMiddleware,
@@ -22,7 +22,7 @@ import {
  * });
  */
 export function defineEndpoint<
-  TPact extends AnyRoutePact,
+  TPact extends AnyPactRoute,
   const TMiddlewares extends readonly HonoAnyEndpointMiddleware[] = [],
 >(
   config: HonoRouteEndpoint<TPact, TMiddlewares>,
@@ -50,7 +50,7 @@ export function defineEndpoint<
  *   { middlewares: [rateLimitMiddleware], description: "User routes" },
  * );
  */
-export function defineRouteGroup<TGroup extends AnyPactGroup>(
+export function defineRouteGroup<TGroup extends AnyPact>(
   pactGroup: TGroup,
   factory: (on: HonoPactGroupDefiner<TGroup>) => {
     [K in keyof TGroup]: HonoRouteEndpoint<

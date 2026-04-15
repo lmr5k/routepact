@@ -1,23 +1,23 @@
 import { ClientValidationError, createRequest } from "@routepact/client";
-import { definePact, definePactGroup } from "@routepact/core";
+import { definePact } from "@routepact/core";
 import { describe, expect, it, vi } from "vitest";
 import z from "zod/v4";
 
 const userSchema = z.object({ id: z.string(), name: z.string() });
 
-const UserPacts = definePactGroup({
-  get: definePact({
+const UserPacts = definePact({
+  get: {
     path: "/users/:id",
     method: "get",
     response: userSchema,
     query: z.object({ test: z.string().optional() }),
-  }),
-  create: definePact({
+  },
+  create: {
     path: "/users",
     method: "post",
     request: z.object({ name: z.string() }),
     response: z.object({ id: z.string(), name: z.string() }),
-  }),
+  },
 });
 
 function makeKy(responseData: unknown, ok = true, status = 200) {
@@ -64,9 +64,9 @@ describe("createRequest", () => {
     const ky = makeKy({ message: "Not found" }, false, 404);
     const request = createRequest(ky, "https://api.test");
 
-    await expect(request(UserPacts.get, { params: { id: "1" } })).rejects.toThrow(
-      "HTTP error 404",
-    );
+    await expect(
+      request(UserPacts.get, { params: { id: "1" } }),
+    ).rejects.toThrow("HTTP error 404");
   });
 
   it("validates payload before sending", async () => {
@@ -82,7 +82,9 @@ describe("createRequest", () => {
     const ky = makeKy({ id: "2", name: "Bob" });
     const request = createRequest(ky, "https://api.test");
 
-    const result = await request(UserPacts.create, { payload: { name: "Bob" } });
+    const result = await request(UserPacts.create, {
+      payload: { name: "Bob" },
+    });
 
     expect(result).toEqual({ id: "2", name: "Bob" });
   });

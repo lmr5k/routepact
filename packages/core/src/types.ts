@@ -17,7 +17,7 @@ export type AnyRouteValidation = {
   query?: StandardSchemaObject;
 };
 
-export type RoutePact<
+export type PactRoute<
   TPath extends string,
   TMethod extends HttpMethod,
   TValidation extends AnyRouteValidation,
@@ -26,9 +26,55 @@ export type RoutePact<
   method: TMethod;
 } & TValidation;
 
-export type AnyRoutePact = RoutePact<string, HttpMethod, AnyRouteValidation>;
+export type AnyPactRoute = PactRoute<string, HttpMethod, AnyRouteValidation>;
 
-export type AnyPactGroup = Record<string, AnyRoutePact>;
+export type AnyPact = Record<string, AnyPactRoute>;
+
+// --- Builder type defintions --------------------------------------------------------
+
+export type MiddlewareHandler<
+  TExtension extends Record<string, unknown>,
+  TFrameworkContext,
+> = (
+  ctx: MiddlewareContext<TExtension, TFrameworkContext>,
+) => object | Promise<object> | void | Promise<void>;
+
+export type MiddlewareContext<
+  TExtension extends Record<string, unknown>,
+  TFrameworkContext,
+> = {
+  extensions: TExtension;
+} & TFrameworkContext;
+
+export type HandlerContext<
+  TRoute extends AnyPactRoute,
+  TExts extends object,
+  TFrameworkCtx,
+> = {
+  params: RouteParams<TRoute>;
+  query: RouteQuery<TRoute>;
+  body: RouteRequest<TRoute>;
+  extensions: TExts;
+} & TFrameworkCtx;
+
+export interface FinalizedRoute<
+  TFrameworkContext,
+  TExtension extends Record<string, unknown> = Record<string, unknown>,
+> {
+  _middlewares: MiddlewareHandler<TExtension, TFrameworkContext>[];
+  _handler: (
+    ctx: HandlerContext<AnyPactRoute, TExtension, TFrameworkContext>,
+  ) => unknown;
+}
+
+export interface BuiltRouter<
+  TFrameworkContext,
+  TExtension extends Record<string, unknown> = Record<string, unknown>,
+> {
+  pact: AnyPact;
+  _middlewares: MiddlewareHandler<TExtension, TFrameworkContext>[];
+  _handlers: Record<string, FinalizedRoute<TFrameworkContext, TExtension>>;
+}
 
 // --- Path parameter extraction ------------------------------------------------------
 
@@ -45,35 +91,40 @@ export type ExpectedParams<T extends string> = {
 
 // --- Inferred types -----------------------------------------------------------
 
-export type PactRequest<TPact extends AnyRoutePact> =
+export type RouteRequest<TPact extends AnyPactRoute> =
   TPact["request"] extends StandardSchemaObject
     ? StandardSchemaV1.InferOutput<TPact["request"]>
     : never;
 
-export type PactInputRequest<TPact extends AnyRoutePact> =
+export type RouteInputRequest<TPact extends AnyPactRoute> =
   TPact["request"] extends StandardSchemaObject
     ? StandardSchemaV1.InferInput<TPact["request"]>
     : never;
 
-export type PactParams<TPact extends AnyRoutePact> =
+export type RouteParams<TPact extends AnyPactRoute> =
   HasParams<TPact["path"]> extends true ? ExpectedParams<TPact["path"]> : never;
 
-export type PactQuery<TPact extends AnyRoutePact> =
+export type RouteQuery<TPact extends AnyPactRoute> =
   TPact["query"] extends StandardSchemaObject
     ? StandardSchemaV1.InferOutput<TPact["query"]>
     : never;
 
-export type PactInputQuery<TPact extends AnyRoutePact> =
+export type RouteInputQuery<TPact extends AnyPactRoute> =
   TPact["query"] extends StandardSchemaObject
     ? StandardSchemaV1.InferInput<TPact["query"]>
     : never;
 
-export type PactResponse<
-  TPact extends AnyRoutePact,
+export type RouteResponse<
+  TPact extends AnyPactRoute,
   TFallback = never,
 > = TPact["response"] extends StandardSchemaObject
   ? StandardSchemaV1.InferOutput<TPact["response"]>
   : TFallback;
+
+export type RouteHandlerResult<TPact extends AnyPactRoute> = {
+  status: number;
+  body: RouteResponse<TPact, undefined>;
+};
 
 // --- Route options (params / payload / query) for clients -----------------------------
 
@@ -94,29 +145,29 @@ export type ParamsOption<TPath extends string> =
     ? { params: ExpectedParams<TPath> }
     : { params?: never };
 
-export type PayloadOption<TPact extends AnyRoutePact> = TPact["method"] extends
+export type PayloadOption<TPact extends AnyPactRoute> = TPact["method"] extends
   | "post"
   | "patch"
   | "put"
   ? TPact["request"] extends StandardSchemaObject
-    ? { payload: PactInputRequest<TPact> }
+    ? { payload: RouteInputRequest<TPact> }
     : { payload?: never }
   : { payload?: never };
 
-export type QueryOption<TPact extends AnyRoutePact> =
+export type QueryOption<TPact extends AnyPactRoute> =
   TPact["query"] extends StandardSchemaObject
     ? // biome-ignore lint/complexity/noBannedTypes: only make query required if one required query exists
-      {} extends RequiredOnly<PactInputQuery<TPact>>
-      ? { query?: PactInputQuery<TPact> }
-      : { query: PactInputQuery<TPact> }
+      {} extends RequiredOnly<RouteInputQuery<TPact>>
+      ? { query?: RouteInputQuery<TPact> }
+      : { query: RouteInputQuery<TPact> }
     : { query?: never };
 
-export type RouteOptions<TPact extends AnyRoutePact> = ParamsOption<
-  TPact["path"]
+export type RouteOptions<TRoute extends AnyPactRoute> = ParamsOption<
+  TRoute["path"]
 > &
-  PayloadOption<TPact> &
-  QueryOption<TPact>;
+  PayloadOption<TRoute> &
+  QueryOption<TRoute>;
 
-export type RouteOptionsRequired<TPact extends AnyRoutePact> =
+export type RouteOptionsRequired<TRoute extends AnyPactRoute> =
   // biome-ignore lint/complexity/noBannedTypes: do we have any required types
-  {} extends RouteOptions<TPact> ? false : true;
+  {} extends RouteOptions<TRoute> ? false : true;

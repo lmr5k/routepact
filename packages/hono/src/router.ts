@@ -1,5 +1,5 @@
 import {
-  type AnyRoutePact,
+  type AnyPactRoute,
   exhaustiveGuard,
   type HttpMethod,
 } from "@routepact/core";
@@ -74,22 +74,29 @@ function wrapHandler(endpoint: HonoAnyRouteEndpoint): MiddlewareHandler {
       query: query ?? {},
       extensions,
       c,
-    } as HonoPactHandlerContext<AnyRoutePact>;
+    } as HonoPactHandlerContext<AnyPactRoute>;
 
     const result = await endpoint.handler(ctx);
 
     if (result !== undefined) {
-      if (endpoint.pact?.response) {
-        const validated = await validateResponseBody(
-          endpoint.pact.response,
-          result,
-        );
-        return c.json(validated);
+      const { status = 200, body } = result;
+
+      if (body !== undefined) {
+        if (endpoint.pact?.response) {
+          const validated = await validateResponseBody(
+            endpoint.pact.response,
+            body,
+          );
+
+          return c.json(validated, status);
+        }
+
+        return c.json(body, status);
       }
-      return c.json(result);
+
+      return c.body(null, status);
     }
 
-    // Handler returned void — it managed the response directly via ctx.c
     return c.body(null, 204);
   };
 }
