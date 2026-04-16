@@ -1,21 +1,20 @@
 {
   "name": "routepact",
   "private": true,
-  "workspaces": [
-    "packages/*",
-    "tests"
-  ],
+  "workspaces": ["packages/*", "tests"],
   "scripts": {
     "test": "npm run build && npm -w tests run build && npm -w tests run test",
-    "build": "npm -w @routepact/core -w @routepact/express -w @routepact/client run build",
+    "build": "npm -w @routepact/core -w @routepact/express -w @routepact/hono -w @routepact/client run build",
     "build:core": "npm -w @routepact/core run build",
     "build:express": "npm -w @routepact/express run build",
+    "build:hono": "npm -w @routepact/hono run build",
     "build:client": "npm -w @routepact/client run build",
     "patch:core": "npm -w @routepact/core version patch",
     "patch:express": "npm -w @routepact/express version patch",
+    "patch:hono": "npm -w @routepact/hono version patch",
     "patch:client": "npm -w @routepact/client version patch",
-    "patch:all": "npm run patch:core && npm run patch:client && npm run patch:express",
-    "publish:all": "npm -w @routepact/core run build && npm -w @routepact/core publish && npm -w @routepact/express run build && npm -w @routepact/express publish && npm -w @routepact/client run build && npm -w @routepact/client publish"
+    "patch:all": "npm run patch:core && npm run patch:client && npm run patch:express && npm run patch:hono",
+    "publish:all": "npm -w @routepact/core run build && npm -w @routepact/core publish && npm -w @routepact/express run build && npm -w @routepact/express publish npm -w @routepact/hono run build && npm -w @routepact/hono publish && npm -w @routepact/client run build && npm -w @routepact/client publish"
   },
   "devDependencies": {
     "@biomejs/biome": "2.4.7",

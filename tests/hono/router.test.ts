@@ -1,0 +1,516 @@
+import { definePact } from "@routepact/core";
+import { createRouter, defineMiddleware, toHonoRouter } from "@routepact/hono";
+import { compress } from "hono/compress";
+import { describe, expect, it } from "vitest";
+import z from "zod/v4";
+
+// ---------------------------------------------------------------------------
+// Shared pact groups
+// ---------------------------------------------------------------------------
+
+const GetUserPacts = definePact({
+  getById: {
+    path: "/users/:id",
+    method: "get",
+    response: z.object({ name: z.string() }),
+  },
+});
+
+const CreateUserPacts = definePact({
+  create: {
+    path: "/users",
+    method: "post",
+    request: z.object({ name: z.string() }),
+  },
+});
+
+const SearchUsersPacts = definePact({
+  search: {
+    path: "/users/search",
+    method: "get",
+    query: z.object({ q: z.string() }),
+    response: z.object({ name: z.string() }),
+  },
+});
+
+// Single pact group with two pacts sharing path+method — used for duplicate detection
+const DupPacts = definePact({
+  a: {
+    path: "/users/:id",
+    method: "get",
+    response: z.object({ name: z.string() }),
+  },
+  b: {
+    path: "/users/:id",
+    method: "get",
+    response: z.object({ name: z.string() }),
+  },
+});
+
+// Same path, different methods — verifies no false-positive duplicate detection
+const GetAndPatchUserPacts = definePact({
+  get: {
+    path: "/users/:id",
+    method: "get",
+    response: z.object({ name: z.string() }),
+  },
+  update: {
+    path: "/users/:id",
+    method: "patch",
+    request: z.object({ name: z.string() }),
+  },
+});
+
+// ---------------------------------------------------------------------------
+// Config validation
+// ---------------------------------------------------------------------------
+
+describe("toHonoRouter - config validation", () => {
+  it("throws when a handler is missing for a pact key", () => {
+    const built = {
+      pact: GetUserPacts,
+      _middlewares: [],
+      _handlers: {}, // "getById" is absent
+    };
+    expect(() => toHonoRouter(built as never)).toThrow(
+      "API Router Setup Failed",
+    );
+  });
+});
+
+// ---------------------------------------------------------------------------
+// HTTP requests
+// ---------------------------------------------------------------------------
+
+describe("toHonoRouter - HTTP requests", () => {
+  it("responds 200 on GET /users/:id", async () => {
+    const built = createRouter(GetUserPacts).routes({
+      getById: (route) =>
+        route.handler(() => ({ status: 200, body: { name: "user" } })),
+    });
+
+    const res = await toHonoRouter(built).request("/users/1");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ name: "user" });
+  });
+
+  it("responds with a custom status code", async () => {
+    const built = createRouter(GetUserPacts).routes({
+      getById: (route) =>
+        route.handler(() => ({ status: 201, body: { name: "created" } })),
+    });
+
+    const res = await toHonoRouter(built).request("/users/1");
+    expect(res.status).toBe(201);
+    expect(await res.json()).toEqual({ name: "created" });
+  });
+
+  it("responds 404 for unregistered paths", async () => {
+    const built = createRouter(GetUserPacts).routes({
+      getById: (route) =>
+        route.handler(() => ({ status: 200, body: { name: "user" } })),
+    });
+
+    const res = await toHonoRouter(built).request("/unknown/path");
+    expect(res.status).toBe(404);
+  });
+
+  it("returns 400 when request body fails schema validation", async () => {
+    const built = createRouter(CreateUserPacts).routes({
+      create: (route) =>
+        route.handler(() => ({ status: 204, body: undefined })),
+    });
+
+    const app = toHonoRouter(built);
+    app.onError((_err, c) => c.json({ error: "validation error" }, 400));
+
+    const res = await app.request("/users", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: 123 }),
+    });
+    expect(res.status).toBe(400);
+  });
+
+  it("makes params available to the handler", async () => {
+    const built = createRouter(GetUserPacts).routes({
+      getById: (route) =>
+        route.handler(({ params }) => ({
+          status: 200,
+          body: { name: params.id },
+        })),
+    });
+
+    const res = await toHonoRouter(built).request("/users/42");
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { name: string }).name).toBe("42");
+  });
+
+  it("makes queries available to the handler", async () => {
+    const built = createRouter(SearchUsersPacts).routes({
+      search: (route) =>
+        route.handler(({ query }) => ({
+          status: 200,
+          body: { name: query.q },
+        })),
+    });
+
+    const res = await toHonoRouter(built).request("/users/search?q=alice");
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { name: string }).name).toBe("alice");
+  });
+
+  it("returns 204 when handler returns status 204 with no body", async () => {
+    const built = createRouter(CreateUserPacts).routes({
+      create: (route) =>
+        route.handler(() => ({ status: 204, body: undefined })),
+    });
+
+    const res = await toHonoRouter(built).request("/users", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: "test" }),
+    });
+    expect(res.status).toBe(204);
+  });
+
+  it("makes params available to route-level middleware", async () => {
+    const built = createRouter(GetUserPacts).routes({
+      getById: (route) =>
+        route
+          .use(({ params }) => ({ capturedId: params.id }))
+          .handler(({ extensions }) => ({
+            status: 200,
+            body: { name: extensions.capturedId },
+          })),
+    });
+
+    const res = await toHonoRouter(built).request("/users/99");
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { name: string }).name).toBe("99");
+  });
+
+  it("makes validated body available to route-level middleware", async () => {
+    const built = createRouter(CreateUserPacts).routes({
+      create: (route) =>
+        route
+          .use(({ body }) => ({ capturedName: body.name }))
+          .handler(() => ({ status: 201, body: undefined })),
+    });
+
+    const res = await toHonoRouter(built).request("/users", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: "alice" }),
+    });
+    expect(res.status).toBe(201);
+  });
+
+  it("makes validated query available to route-level middleware", async () => {
+    const built = createRouter(SearchUsersPacts).routes({
+      search: (route) =>
+        route
+          .use(({ query }) => ({ capturedQ: query.q }))
+          .handler(({ extensions }) => ({
+            status: 200,
+            body: { name: extensions.capturedQ },
+          })),
+    });
+
+    const res = await toHonoRouter(built).request("/users/search?q=bob");
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { name: string }).name).toBe("bob");
+  });
+
+  it("runs route-level middleware and exposes typed additions to the handler", async () => {
+    const built = createRouter(GetUserPacts).routes({
+      getById: (route) =>
+        route
+          .use(async () => ({ userId: "u42" }))
+          .handler(({ extensions }) => ({
+            status: 200,
+            body: { name: extensions.userId },
+          })),
+    });
+
+    const res = await toHonoRouter(built).request("/users/1");
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { name: string }).name).toBe("u42");
+  });
+
+  it("runs router-level middleware before route-level middleware and handler", async () => {
+    const calls: string[] = [];
+
+    const built = createRouter(GetUserPacts)
+      .use(() => {
+        calls.push("router");
+      })
+      .routes({
+        getById: (route) =>
+          route
+            .use(() => {
+              calls.push("route");
+            })
+            .handler(() => {
+              calls.push("handler");
+              return { status: 200, body: { name: "user" } };
+            }),
+      });
+
+    await toHonoRouter(built).request("/users/1");
+    expect(calls).toEqual(["router", "route", "handler"]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// defineMiddleware
+// ---------------------------------------------------------------------------
+
+describe("toHonoRouter - defineMiddleware", () => {
+  it("can be used at route level and exposes extensions to the handler", async () => {
+    const withUser = defineMiddleware(() => ({ userId: "u1" }));
+
+    const built = createRouter(GetUserPacts).routes({
+      getById: (route) =>
+        route.use(withUser).handler(({ extensions }) => ({
+          status: 200,
+          body: { name: extensions.userId },
+        })),
+    });
+
+    const res = await toHonoRouter(built).request("/users/1");
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { name: string }).name).toBe("u1");
+  });
+
+  it("can be used at router level and runs for every route", async () => {
+    const calls: string[] = [];
+    const trackCall = defineMiddleware(() => {
+      calls.push("middleware");
+    });
+
+    const built = createRouter(GetUserPacts)
+      .use(trackCall)
+      .routes({
+        getById: (route) =>
+          route.handler(() => ({ status: 200, body: { name: "user" } })),
+      });
+
+    await toHonoRouter(built).request("/users/1");
+    expect(calls).toEqual(["middleware"]);
+  });
+
+  it("can be shared across multiple routes", async () => {
+    const withRole = defineMiddleware(() => ({ role: "admin" }));
+
+    const built = createRouter(GetAndPatchUserPacts).routes({
+      get: (route) =>
+        route.use(withRole).handler(({ extensions }) => ({
+          status: 200,
+          body: { name: extensions.role },
+        })),
+      update: (route) =>
+        route.use(withRole).handler(() => ({ status: 204, body: undefined })),
+    });
+
+    const res = await toHonoRouter(built).request("/users/1");
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { name: string }).name).toBe("admin");
+  });
+
+  it("has access to the Hono context via framework context", async () => {
+    const withHeader = defineMiddleware(({ c }) => ({
+      xCustom: c.req.header("x-custom") ?? "",
+    }));
+
+    const built = createRouter(GetUserPacts).routes({
+      getById: (route) =>
+        route.use(withHeader).handler(({ extensions }) => ({
+          status: 200,
+          body: { name: extensions.xCustom },
+        })),
+    });
+
+    const res = await toHonoRouter(built).request("/users/1", {
+      headers: { "x-custom": "hello" },
+    });
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { name: string }).name).toBe("hello");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// useNative
+// ---------------------------------------------------------------------------
+
+describe("toHonoRouter - useNative", () => {
+  it("runs a native route-level middleware before the handler", async () => {
+    const calls: string[] = [];
+
+    const built = createRouter(GetUserPacts).routes({
+      getById: (route) =>
+        route
+          .useNative(async (_c, next) => {
+            calls.push("native");
+            await next();
+          })
+          .handler(() => {
+            calls.push("handler");
+            return { status: 200, body: { name: "user" } };
+          }),
+    });
+
+    await toHonoRouter(built).request("/users/1");
+    expect(calls).toEqual(["native", "handler"]);
+  });
+
+  it("runs a native router-level middleware for every route", async () => {
+    const calls: string[] = [];
+
+    const built = createRouter(GetUserPacts)
+      .useNative(async (_c, next) => {
+        calls.push("native-router");
+        await next();
+      })
+      .routes({
+        getById: (route) =>
+          route.handler(() => {
+            calls.push("handler");
+            return { status: 200, body: { name: "user" } };
+          }),
+      });
+
+    await toHonoRouter(built).request("/users/1");
+    expect(calls).toEqual(["native-router", "handler"]);
+  });
+
+  it("runs middlewares in order: router-level native then route-level native", async () => {
+    const calls: string[] = [];
+
+    const built = createRouter(GetUserPacts)
+      .useNative(async (_c, next) => {
+        calls.push("native-router");
+        await next();
+      })
+      .routes({
+        getById: (route) =>
+          route
+            .useNative(async (_c, next) => {
+              calls.push("native-route");
+              await next();
+            })
+            .handler(() => {
+              calls.push("handler");
+              return { status: 200, body: { name: "user" } };
+            }),
+      });
+
+    await toHonoRouter(built).request("/users/1");
+    expect(calls).toEqual(["native-router", "native-route", "handler"]);
+  });
+
+  it("runs internal and native middlewares in registration order", async () => {
+    const calls: string[] = [];
+
+    const built = createRouter(GetUserPacts).routes({
+      getById: (route) =>
+        route
+          .use(() => {
+            calls.push("internal-1");
+          })
+          .useNative(async (_c, next) => {
+            calls.push("native");
+            await next();
+          })
+          .use(() => {
+            calls.push("internal-2");
+          })
+          .handler(() => {
+            calls.push("handler");
+            return { status: 200, body: { name: "user" } };
+          }),
+    });
+
+    await toHonoRouter(built).request("/users/1");
+    expect(calls).toEqual(["internal-1", "native", "internal-2", "handler"]);
+  });
+
+  it("supports onion-style execution — code after next() runs after the handler", async () => {
+    const calls: string[] = [];
+
+    const built = createRouter(GetUserPacts).routes({
+      getById: (route) =>
+        route
+          .useNative(async (_c, next) => {
+            calls.push("before");
+            await next();
+            calls.push("after");
+          })
+          .handler(() => {
+            calls.push("handler");
+            return { status: 200, body: { name: "user" } };
+          }),
+    });
+
+    await toHonoRouter(built).request("/users/1");
+    expect(calls).toEqual(["before", "handler", "after"]);
+  });
+
+  it("supports nested onion-style execution across multiple native middlewares", async () => {
+    const calls: string[] = [];
+
+    const built = createRouter(GetUserPacts).routes({
+      getById: (route) =>
+        route
+          .useNative(async (_c, next) => {
+            calls.push("outer-before");
+            await next();
+            calls.push("outer-after");
+          })
+          .useNative(async (_c, next) => {
+            calls.push("inner-before");
+            await next();
+            calls.push("inner-after");
+          })
+          .handler(() => {
+            calls.push("handler");
+            return { status: 200, body: { name: "user" } };
+          }),
+    });
+
+    await toHonoRouter(built).request("/users/1");
+    expect(calls).toEqual([
+      "outer-before",
+      "inner-before",
+      "handler",
+      "inner-after",
+      "outer-after",
+    ]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Duplicate route detection
+// ---------------------------------------------------------------------------
+
+describe("toHonoRouter - duplicate route detection", () => {
+  it("throws on duplicate method+path within a pact group", () => {
+    const built = createRouter(DupPacts).routes({
+      a: (route) => route.handler(() => ({ status: 200, body: { name: "a" } })),
+      b: (route) => route.handler(() => ({ status: 200, body: { name: "b" } })),
+    });
+
+    expect(() => toHonoRouter(built)).toThrow();
+  });
+
+  it("allows same path with different HTTP methods", () => {
+    const built = createRouter(GetAndPatchUserPacts).routes({
+      get: (route) =>
+        route.handler(() => ({ status: 200, body: { name: "user" } })),
+      update: (route) =>
+        route.handler(() => ({ status: 204, body: undefined })),
+    });
+
+    expect(() => toHonoRouter(built)).not.toThrow();
+  });
+});

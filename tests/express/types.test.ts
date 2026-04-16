@@ -1,195 +1,205 @@
 import {
-  type AnyRoutePact,
+  type AnyPactRoute,
   definePact,
-  type PactResponse,
+  type RouteResponse,
 } from "@routepact/core";
-import {
-  createEndpointMiddleware,
-  defineEndpoint,
-  defineRouteGroup,
-  type EndpointMiddleware,
-  type MergeMiddlewares,
-  type PactHandlerContext,
-} from "@routepact/express";
-import type { NextFunction, Request } from "express";
+import { createRouter } from "@routepact/express";
+import type { NextFunction, Request, Response } from "express";
 import { describe, expectTypeOf, it } from "vitest";
 import z from "zod/v4";
 
 // --- Test pacts ---------------------------------------------------------------
 
 const getPact = definePact({
-  path: "/users",
-  method: "get",
-  response: z.object({ id: z.string(), name: z.string() }),
+  get: {
+    path: "/users",
+    method: "get",
+    response: z.object({ id: z.string(), name: z.string() }),
+  },
 });
 
 const getWithParamsPact = definePact({
-  path: "/users/:id",
-  method: "get",
-  response: z.object({ id: z.string(), name: z.string() }),
+  getById: {
+    path: "/users/:id",
+    method: "get",
+    response: z.object({ id: z.string(), name: z.string() }),
+  },
 });
 
 const postPact = definePact({
-  path: "/users",
-  method: "post",
-  request: z.object({ name: z.string() }),
-  response: z.object({ id: z.string(), name: z.string() }),
-  query: z.object({ dry: z.string().optional() }),
+  create: {
+    path: "/users",
+    method: "post",
+    request: z.object({ name: z.string() }),
+    response: z.object({ id: z.string(), name: z.string() }),
+    query: z.object({ dry: z.string().optional() }),
+  },
 });
 
-// --- Handler context ----------------------------------------------------------
+// ---------------------------------------------------------------------------
+// Handler context shape
+// ---------------------------------------------------------------------------
 
-describe("PactHandlerContext", () => {
+describe("handler context - body", () => {
   it("infers body from request schema", () => {
-    type Ctx = PactHandlerContext<typeof postPact>;
-    expectTypeOf<Ctx["body"]>().toEqualTypeOf<{ name: string }>();
+    createRouter(postPact).routes({
+      create: (route) =>
+        route.handler((ctx) => {
+          expectTypeOf(ctx.body).toEqualTypeOf<{ name: string }>();
+          return { status: 201, body: { id: "1", name: ctx.body.name } };
+        }),
+    });
   });
 
   it("body is never when no request schema", () => {
-    type Ctx = PactHandlerContext<typeof getPact>;
-    expectTypeOf<Ctx["body"]>().toBeNever();
+    createRouter(getPact).routes({
+      get: (route) =>
+        route.handler((ctx) => {
+          expectTypeOf(ctx.body).toBeNever();
+          return { status: 200, body: { id: "1", name: "Alice" } };
+        }),
+    });
   });
+});
 
+describe("handler context - params", () => {
   it("infers params from path", () => {
-    type Ctx = PactHandlerContext<typeof getWithParamsPact>;
-    expectTypeOf<Ctx["params"]>().toEqualTypeOf<{ id: string }>();
+    createRouter(getWithParamsPact).routes({
+      getById: (route) =>
+        route.handler((ctx) => {
+          expectTypeOf(ctx.params).toEqualTypeOf<{ id: string }>();
+          return { status: 200, body: { id: ctx.params.id, name: "Alice" } };
+        }),
+    });
   });
 
   it("params is never when no path params", () => {
-    type Ctx = PactHandlerContext<typeof getPact>;
-    expectTypeOf<Ctx["params"]>().toBeNever();
+    createRouter(getPact).routes({
+      get: (route) =>
+        route.handler((ctx) => {
+          expectTypeOf(ctx.params).toBeNever();
+          return { status: 200, body: { id: "1", name: "Alice" } };
+        }),
+    });
   });
+});
 
+describe("handler context - query", () => {
   it("infers query from schema", () => {
-    type Ctx = PactHandlerContext<typeof postPact>;
-    expectTypeOf<Ctx["query"]>().toEqualTypeOf<{ dry?: string }>();
+    createRouter(postPact).routes({
+      create: (route) =>
+        route.handler((ctx) => {
+          expectTypeOf(ctx.query).toEqualTypeOf<{ dry?: string }>();
+          return { status: 201, body: { id: "1", name: ctx.body.name } };
+        }),
+    });
   });
 
   it("query is never when no query schema", () => {
-    type Ctx = PactHandlerContext<typeof getPact>;
-    expectTypeOf<Ctx["query"]>().toBeNever();
+    createRouter(getPact).routes({
+      get: (route) =>
+        route.handler((ctx) => {
+          expectTypeOf(ctx.query).toBeNever();
+          return { status: 200, body: { id: "1", name: "Alice" } };
+        }),
+    });
   });
+});
 
-  it("exposes raw req as Express Request", () => {
-    type Ctx = PactHandlerContext<typeof getPact>;
-    expectTypeOf<Ctx["req"]>().toExtend<Request>();
+describe("handler context - framework context", () => {
+  it("exposes raw Express req as Request", () => {
+    createRouter(getPact).routes({
+      get: (route) =>
+        route.handler((ctx) => {
+          expectTypeOf(ctx.req).toExtend<Request>();
+          return { status: 200, body: { id: "1", name: "Alice" } };
+        }),
+    });
   });
 
   it("exposes next as NextFunction", () => {
-    type Ctx = PactHandlerContext<typeof getPact>;
-    expectTypeOf<Ctx["next"]>().toExtend<NextFunction>();
+    createRouter(getPact).routes({
+      get: (route) =>
+        route.handler((ctx) => {
+          expectTypeOf(ctx.next).toExtend<NextFunction>();
+          return { status: 200, body: { id: "1", name: "Alice" } };
+        }),
+    });
+  });
+
+  it("exposes res as Response", () => {
+    createRouter(getPact).routes({
+      get: (route) =>
+        route.handler((ctx) => {
+          expectTypeOf(ctx.res).toExtend<Response>();
+          return { status: 200, body: { id: "1", name: "Alice" } };
+        }),
+    });
   });
 });
 
-// --- Endpoint middleware typing -----------------------------------------------
+// ---------------------------------------------------------------------------
+// Middleware extensions
+// ---------------------------------------------------------------------------
 
-describe("MergeMiddlewares", () => {
-  it("merges additions from multiple middlewares", () => {
-    type M1 = EndpointMiddleware<{ user: string }>;
-    type M2 = EndpointMiddleware<{ tenantId: number }>;
-
-    type Merged = MergeMiddlewares<readonly [M1, M2]>;
-    expectTypeOf<Merged>().toEqualTypeOf<
-      { user: string } & {
-        tenantId: number;
-      }
-    >();
+describe("handler context - middleware extensions", () => {
+  it("exposes route-level middleware additions in extensions", () => {
+    createRouter(getPact).routes({
+      get: (route) =>
+        route
+          .use(async () => ({ user: { id: "u1", role: "admin" } }))
+          .handler((ctx) => {
+            expectTypeOf(ctx.extensions).toEqualTypeOf<{
+              user: { id: string; role: string };
+            }>();
+            return { status: 200, body: { id: "1", name: "Alice" } };
+          }),
+    });
   });
 
-  it("is empty object for no middlewares", () => {
-    type Merged = MergeMiddlewares<readonly []>;
-    // biome-ignore lint/complexity/noBannedTypes: testing empty merge result
-    expectTypeOf<Merged>().toEqualTypeOf<{}>();
+  it("merges additions from multiple route-level middlewares", () => {
+    createRouter(getPact).routes({
+      get: (route) =>
+        route
+          .use(async () => ({ userId: "u1" }))
+          .use(async () => ({ tenantId: 42 }))
+          .handler((ctx) => {
+            expectTypeOf(ctx.extensions).toEqualTypeOf({
+              userId: "",
+              tenantId: 1,
+            });
+            return { status: 200, body: { id: "1", name: "Alice" } };
+          }),
+    });
   });
 });
 
-describe("PactHandlerContext with middlewares", () => {
-  it("exposes middleware additions in extensions", () => {
-    type M = EndpointMiddleware<{ user: { id: string; role: string } }>;
-    type Ctx = PactHandlerContext<typeof getPact, readonly [M]>;
+// ---------------------------------------------------------------------------
+// RouteResponse helper type
+// ---------------------------------------------------------------------------
 
-    expectTypeOf<Ctx["extensions"]>().toEqualTypeOf<{
-      user: { id: string; role: string };
-    }>();
-  });
-});
-
-// --- RouteEndpoint handler typing ---------------------------------------------
-
-describe("RouteEndpoint handler", () => {
+describe("RouteResponse", () => {
   it("handler response type matches pact response schema", () => {
-    expectTypeOf<PactResponse<typeof getPact>>().toEqualTypeOf<{
+    expectTypeOf<RouteResponse<(typeof getPact)["get"]>>().toEqualTypeOf<{
       id: string;
       name: string;
     }>();
 
-    expectTypeOf<PactResponse<typeof postPact>>().toEqualTypeOf<{
+    expectTypeOf<RouteResponse<(typeof postPact)["create"]>>().toEqualTypeOf<{
       id: string;
       name: string;
     }>();
-  });
-
-  it("handler receives typed context", () => {
-    defineEndpoint({
-      pact: postPact,
-      handler: (ctx) => {
-        expectTypeOf(ctx.body).toEqualTypeOf<{ name: string }>();
-        expectTypeOf(ctx.query).toEqualTypeOf<{ dry?: string }>();
-        return { id: "1", name: ctx.body.name };
-      },
-    });
-  });
-
-  it("handler receives middleware extensions", () => {
-    const withUser = createEndpointMiddleware(async () => ({
-      user: { id: "u1" },
-    }));
-
-    defineEndpoint({
-      pact: getPact,
-      middlewares: [withUser],
-      handler: (ctx) => {
-        expectTypeOf(ctx.extensions).toExtend<{
-          user: { id: string };
-        }>();
-        return { id: "1", name: "Alice" };
-      },
-    });
   });
 });
 
-// --- AnyRouteEndpoint assignability -------------------------------------------
-// Concrete endpoints are not directly assignable to AnyRouteEndpoint due to
-// handler contravariance. The router bridges this with an internal cast.
-// Instead we verify that concrete endpoints are accepted by defineRouteGroup,
-// which is the actual public API surface.
+// ---------------------------------------------------------------------------
+// AnyPactRoute assignability
+// ---------------------------------------------------------------------------
 
-describe("AnyRouteEndpoint assignability", () => {
-  it("concrete endpoints are accepted by defineRouteGroup", () => {
-    const endpoint = defineEndpoint({
-      pact: postPact,
-      handler: ({ body }) => ({ id: "1", name: body.name }),
-    });
-
-    const withUser = createEndpointMiddleware(async () => ({
-      user: "test",
-    }));
-
-    const endpointWithMiddleware = defineEndpoint({
-      pact: getPact,
-      middlewares: [withUser],
-      handler: () => ({ id: "1", name: "Alice" }),
-    });
-
-    // This compiles — defineRouteGroup accepts these endpoints
-    defineRouteGroup({
-      endpoints: [endpoint, endpointWithMiddleware],
-    });
-  });
-
-  it("pact is assignable to AnyRoutePact", () => {
-    expectTypeOf(postPact).toExtend<AnyRoutePact>();
-    expectTypeOf(getPact).toExtend<AnyRoutePact>();
-    expectTypeOf(getWithParamsPact).toExtend<AnyRoutePact>();
+describe("AnyPactRoute assignability", () => {
+  it("pact is assignable to AnyPactRoute", () => {
+    expectTypeOf(postPact.create).toExtend<AnyPactRoute>();
+    expectTypeOf(getPact.get).toExtend<AnyPactRoute>();
+    expectTypeOf(getWithParamsPact.getById).toExtend<AnyPactRoute>();
   });
 });

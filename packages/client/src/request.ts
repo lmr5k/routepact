@@ -1,9 +1,9 @@
 import {
-  type AnyRoutePact,
+  type AnyPactRoute,
   buildEndpointUrl,
   exhaustiveGuard,
-  type PactResponse,
   type RouteOptionsRequired,
+  type RouteResponse,
 } from "@routepact/core";
 import type { KyInstance, KyResponse } from "ky";
 import { ClientValidationError } from "./errors.js";
@@ -20,12 +20,12 @@ import type { ClientRequestOptions } from "./types.js";
  * const result = await request(UserPacts.getById, { params: { id: "123" } });
  */
 export function createRequest(apiInstance: KyInstance, baseUrl: string) {
-  return async <TPact extends AnyRoutePact>(
+  return async <TPact extends AnyPactRoute>(
     pact: TPact,
     ...[options]: RouteOptionsRequired<TPact> extends true
       ? [options: ClientRequestOptions<TPact>]
       : [options?: ClientRequestOptions<TPact>]
-  ): Promise<PactResponse<TPact, undefined>> => {
+  ): Promise<RouteResponse<TPact, undefined>> => {
     const endpoint = `${baseUrl}${buildEndpointUrl(pact, options)}`;
 
     if (pact.request && options?.payload !== undefined) {
@@ -78,7 +78,7 @@ export function createRequest(apiInstance: KyInstance, baseUrl: string) {
     }
 
     if (!responseSchema) {
-      return undefined as PactResponse<TPact, undefined>;
+      return undefined as RouteResponse<TPact, undefined>;
     }
 
     const data = await httpResponse.json<unknown>();
@@ -87,6 +87,6 @@ export function createRequest(apiInstance: KyInstance, baseUrl: string) {
       throw new ClientValidationError("response", validationResult.issues);
     }
 
-    return validationResult.value as PactResponse<TPact>;
+    return validationResult.value as RouteResponse<TPact>;
   };
 }

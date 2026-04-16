@@ -1,36 +1,74 @@
 import { definePact } from "@routepact/core";
 import {
-  createEndpointMiddleware,
   createRouter,
-  defineEndpoint,
-  defineRouteGroup,
+  defineMiddleware,
+  toExpressRouter,
 } from "@routepact/express";
 import express from "express";
 import supertest from "supertest";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import z from "zod/v4";
 
-const getUsersPact = definePact({
-  path: "/users/:id",
-  method: "get",
-  response: z.object({ name: z.string() }),
+// ---------------------------------------------------------------------------
+// Shared pact groups
+// ---------------------------------------------------------------------------
+
+const GetUserPacts = definePact({
+  getById: {
+    path: "/users/:id",
+    method: "get",
+    response: z.object({ name: z.string() }),
+  },
 });
-const createUserPact = definePact({
-  path: "/users",
-  method: "post",
-  request: z.object({ name: z.string() }),
+
+const CreateUserPacts = definePact({
+  create: {
+    path: "/users",
+    method: "post",
+    request: z.object({ name: z.string() }),
+  },
 });
-const getUserByIdPact = definePact({
-  path: "/users/:id",
-  method: "get",
-  response: z.object({ name: z.string() }),
+
+const SearchUsersPacts = definePact({
+  search: {
+    path: "/users/search",
+    method: "get",
+    query: z.object({ q: z.string() }),
+    response: z.object({ name: z.string() }),
+  },
 });
-const searchUsersPact = definePact({
-  path: "/users/search",
-  method: "get",
-  query: z.object({ q: z.string() }),
-  response: z.object({ name: z.string() }),
+
+// Single pact group with two pacts sharing path+method — used for duplicate detection
+const DupPacts = definePact({
+  a: {
+    path: "/users/:id",
+    method: "get",
+    response: z.object({ name: z.string() }),
+  },
+  b: {
+    path: "/users/:id",
+    method: "get",
+    response: z.object({ name: z.string() }),
+  },
 });
+
+// Same path, different methods — verifies no false-positive duplicate detection
+const GetAndPatchUserPacts = definePact({
+  get: {
+    path: "/users/:id",
+    method: "get",
+    response: z.object({ name: z.string() }),
+  },
+  update: {
+    path: "/users/:id",
+    method: "patch",
+    request: z.object({ name: z.string() }),
+  },
+});
+
+// ---------------------------------------------------------------------------
+// Test helpers
+// ---------------------------------------------------------------------------
 
 function makeApp(router: express.Router, errorHandler = false) {
   const app = express();
@@ -51,235 +89,441 @@ function makeApp(router: express.Router, errorHandler = false) {
   return app;
 }
 
-describe("createRouter - config validation", () => {
-  it("throws when routeGroups is empty", () => {
-    expect(() =>
-      createRouter({ basePath: "/api/v1", routeGroups: [] }),
-    ).toThrow("at least one route group");
+// ---------------------------------------------------------------------------
+// Config validation
+// ---------------------------------------------------------------------------
+
+describe("toExpressRouter - config validation", () => {
+  it("throws when a handler is missing for a pact key", () => {
+    const built = {
+      pactGroup: GetUserPacts,
+      _middlewares: [],
+      _handlers: {}, // "getById" is absent
+    };
+    expect(() => toExpressRouter(built as any)).toThrow(
+      "API Router Setup Failed",
+    );
   });
 });
 
-describe("createRouter - HTTP requests", () => {
-  it("responds 200 on GET /api/v1/users/:id", async () => {
-    const router = createRouter({
-      basePath: "/api/v1",
-      routeGroups: [
-        defineRouteGroup({
-          endpoints: [
-            defineEndpoint({
-              pact: getUsersPact,
-              handler: () => ({ name: "user" }),
-            }),
-          ],
-        }),
-      ],
+// ---------------------------------------------------------------------------
+// HTTP requests
+// ---------------------------------------------------------------------------
+
+describe("toExpressRouter - HTTP requests", () => {
+  it("responds 200 on GET /users/:id", async () => {
+    const built = createRouter(GetUserPacts).routes({
+      getById: (route) =>
+        route.handler(() => ({ status: 200, body: { name: "user" } })),
     });
 
-    const res = await supertest(makeApp(router)).get("/api/v1/users/1");
+    const res = await supertest(makeApp(toExpressRouter(built))).get(
+      "/users/1",
+    );
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ name: "user" });
   });
 
-  it("responds 404 for unregistered paths", async () => {
-    const router = createRouter({
-      basePath: "/api/v1",
-      routeGroups: [
-        defineRouteGroup({
-          endpoints: [
-            defineEndpoint({
-              pact: getUsersPact,
-              handler: () => ({ name: "user" }),
-            }),
-          ],
-        }),
-      ],
+  it("responds with a custom status code", async () => {
+    const built = createRouter(GetUserPacts).routes({
+      getById: (route) =>
+        route.handler(() => ({ status: 201, body: { name: "created" } })),
     });
 
-    const res = await supertest(makeApp(router)).get(
-      "/api/v1/unknown/path/extra",
+    const res = await supertest(makeApp(toExpressRouter(built))).get(
+      "/users/1",
+    );
+    expect(res.status).toBe(201);
+    expect(res.body).toEqual({ name: "created" });
+  });
+
+  it("responds 404 for unregistered paths", async () => {
+    const built = createRouter(GetUserPacts).routes({
+      getById: (route) =>
+        route.handler(() => ({ status: 200, body: { name: "user" } })),
+    });
+
+    const res = await supertest(makeApp(toExpressRouter(built))).get(
+      "/unknown/path",
     );
     expect(res.status).toBe(404);
   });
 
   it("returns 400 when request body fails schema validation", async () => {
-    const router = createRouter({
-      basePath: "/api/v1",
-      routeGroups: [
-        defineRouteGroup({
-          endpoints: [
-            defineEndpoint({
-              pact: createUserPact,
-              handler: ({ res }) => {
-                res.send();
-              },
-            }),
-          ],
-        }),
-      ],
+    const built = createRouter(CreateUserPacts).routes({
+      create: (route) =>
+        route.handler(() => ({ status: 204, body: undefined })),
     });
 
-    const res = await supertest(makeApp(router, true))
-      .post("/api/v1/users")
+    const res = await supertest(makeApp(toExpressRouter(built), true))
+      .post("/users")
       .send({ name: 123 });
 
     expect(res.status).toBe(400);
   });
 
   it("makes params available to the handler", async () => {
-    const router = createRouter({
-      basePath: "/api/v1",
-      routeGroups: [
-        defineRouteGroup({
-          endpoints: [
-            defineEndpoint({
-              pact: getUserByIdPact,
-              handler: ({ params, query }) => ({ name: params.id }),
-            }),
-          ],
-        }),
-      ],
+    const built = createRouter(GetUserPacts).routes({
+      getById: (route) =>
+        route.handler(({ params }) => ({
+          status: 200,
+          body: { name: params.id },
+        })),
     });
 
-    const res = await supertest(makeApp(router)).get("/api/v1/users/42");
-
+    const res = await supertest(makeApp(toExpressRouter(built))).get(
+      "/users/42",
+    );
     expect(res.status).toBe(200);
     expect(res.body.name).toBe("42");
   });
 
   it("makes queries available to the handler", async () => {
-    const router = createRouter({
-      basePath: "/api/v1",
-      routeGroups: [
-        defineRouteGroup({
-          endpoints: [
-            defineEndpoint({
-              pact: searchUsersPact,
-              handler: ({ query }) => ({ name: query.q }),
-            }),
-          ],
-        }),
-      ],
+    const built = createRouter(SearchUsersPacts).routes({
+      search: (route) =>
+        route.handler(({ query }) => ({
+          status: 200,
+          body: { name: query.q },
+        })),
     });
 
-    const res = await supertest(makeApp(router)).get(
-      "/api/v1/users/search?q=alice",
+    const res = await supertest(makeApp(toExpressRouter(built))).get(
+      "/users/search?q=alice",
     );
     expect(res.status).toBe(200);
     expect(res.body.name).toBe("alice");
   });
 
-  it("sends response via ctx.res when handler returns void", async () => {
-    const router = createRouter({
-      basePath: "/api/v1",
-      routeGroups: [
-        defineRouteGroup({
-          endpoints: [
-            defineEndpoint({
-              pact: getUsersPact,
-              handler: ({ res }) => {
-                res.status(201).json({ name: "created" });
-              },
-            }),
-          ],
-        }),
-      ],
+  it("returns 204 when handler returns status 204 with no body", async () => {
+    const built = createRouter(CreateUserPacts).routes({
+      create: (route) =>
+        route.handler(() => ({ status: 204, body: undefined })),
     });
 
-    const res = await supertest(makeApp(router)).get("/api/v1/users/1");
-    expect(res.status).toBe(201);
-    expect(res.body).toEqual({ name: "created" });
+    const res = await supertest(makeApp(toExpressRouter(built)))
+      .post("/users")
+      .send({ name: "test" });
+
+    expect(res.status).toBe(204);
   });
 
-  it("runs endpoint middleware and exposes additions to the handler", async () => {
-    const authMiddleware = createEndpointMiddleware(async () => ({
-      userId: "u42",
-    }));
-    const router = createRouter({
-      basePath: "/api/v1",
-      routeGroups: [
-        defineRouteGroup({
-          endpoints: [
-            defineEndpoint({
-              pact: getUsersPact,
-              middlewares: [authMiddleware],
-              handler: (ctx) => ({ name: ctx.extensions.userId }),
-            }),
-          ],
-        }),
-      ],
+  it("makes params available to route-level middleware", async () => {
+    const built = createRouter(GetUserPacts).routes({
+      getById: (route) =>
+        route
+          .use(({ params }) => ({ capturedId: params.id }))
+          .handler(({ extensions }) => ({
+            status: 200,
+            body: { name: extensions.capturedId },
+          })),
     });
 
-    const res = await supertest(makeApp(router)).get("/api/v1/users/1");
+    const res = await supertest(makeApp(toExpressRouter(built))).get(
+      "/users/99",
+    );
+    expect(res.status).toBe(200);
+    expect(res.body.name).toBe("99");
+  });
+
+  it("makes validated body available to route-level middleware", async () => {
+    const built = createRouter(CreateUserPacts).routes({
+      create: (route) =>
+        route
+          .use(({ body }) => ({ capturedName: body.name }))
+          .handler(({ extensions }) => ({
+            status: 201,
+            body: undefined,
+          })),
+    });
+
+    const res = await supertest(makeApp(toExpressRouter(built)))
+      .post("/users")
+      .send({ name: "alice" });
+
+    expect(res.status).toBe(201);
+  });
+
+  it("makes validated query available to route-level middleware", async () => {
+    const built = createRouter(SearchUsersPacts).routes({
+      search: (route) =>
+        route
+          .use(({ query }) => ({ capturedQ: query.q }))
+          .handler(({ extensions }) => ({
+            status: 200,
+            body: { name: extensions.capturedQ },
+          })),
+    });
+
+    const res = await supertest(makeApp(toExpressRouter(built))).get(
+      "/users/search?q=bob",
+    );
+    expect(res.status).toBe(200);
+    expect(res.body.name).toBe("bob");
+  });
+
+  it("runs route-level middleware and exposes typed additions to the handler", async () => {
+    const built = createRouter(GetUserPacts).routes({
+      getById: (route) =>
+        route
+          .use(async () => ({ userId: "u42" }))
+          .handler(({ extensions }) => ({
+            status: 200,
+            body: { name: extensions.userId },
+          })),
+    });
+
+    const res = await supertest(makeApp(toExpressRouter(built))).get(
+      "/users/1",
+    );
     expect(res.status).toBe(200);
     expect(res.body.name).toBe("u42");
   });
 
-  it("runs group-level middlewares before the handler", async () => {
+  it("runs router-level middleware before route-level middleware and handler", async () => {
     const calls: string[] = [];
-    const groupMiddleware: express.RequestHandler = (_req, _res, next) => {
-      calls.push("group");
-      next();
-    };
-    const router = createRouter({
-      basePath: "/api/v1",
-      routeGroups: [
-        defineRouteGroup({
-          middlewares: [groupMiddleware],
-          endpoints: [
-            defineEndpoint({
-              pact: getUsersPact,
-              handler: () => {
-                calls.push("handler");
-                return { name: "user" };
-              },
-            }),
-          ],
-        }),
-      ],
-    });
 
-    await supertest(makeApp(router)).get("/api/v1/users/1");
-    expect(calls).toEqual(["group", "handler"]);
+    const built = createRouter(GetUserPacts)
+      .use(() => {
+        calls.push("router");
+      })
+      .routes({
+        getById: (route) =>
+          route
+            .use(() => {
+              calls.push("route");
+            })
+            .handler(() => {
+              calls.push("handler");
+              return { status: 200, body: { name: "user" } };
+            }),
+      });
+
+    await supertest(makeApp(toExpressRouter(built))).get("/users/1");
+    expect(calls).toEqual(["router", "route", "handler"]);
   });
 });
 
-describe("createRouter - duplicate route detection", () => {
-  it("throws on duplicate method+path in the same group", () => {
-    const endpoint = defineEndpoint({ pact: getUsersPact, handler: vi.fn() });
-    expect(() =>
-      createRouter({
-        basePath: "/api/v1",
-        routeGroups: [defineRouteGroup({ endpoints: [endpoint, endpoint] })],
-      }),
-    ).toThrow();
+// ---------------------------------------------------------------------------
+// defineMiddleware
+// ---------------------------------------------------------------------------
+
+describe("toExpressRouter - defineMiddleware", () => {
+  it("can be used at route level and exposes extensions to the handler", async () => {
+    const withUser = defineMiddleware(() => ({ userId: "u1" }));
+
+    const built = createRouter(GetUserPacts).routes({
+      getById: (route) =>
+        route.use(withUser).handler(({ extensions }) => ({
+          status: 200,
+          body: { name: extensions.userId },
+        })),
+    });
+
+    const res = await supertest(makeApp(toExpressRouter(built))).get(
+      "/users/1",
+    );
+    expect(res.status).toBe(200);
+    expect(res.body.name).toBe("u1");
   });
 
-  it("throws on duplicate method+path across groups", () => {
-    const endpoint = defineEndpoint({ pact: getUsersPact, handler: vi.fn() });
-    expect(() =>
-      createRouter({
-        basePath: "/api/v1",
-        routeGroups: [
-          defineRouteGroup({ endpoints: [endpoint] }),
-          defineRouteGroup({ endpoints: [endpoint] }),
-        ],
-      }),
-    ).toThrow();
+  it("can be used at router level and runs for every route", async () => {
+    const calls: string[] = [];
+    const trackCall = defineMiddleware(() => {
+      calls.push("middleware");
+    });
+
+    const built = createRouter(GetUserPacts)
+      .use(trackCall)
+      .routes({
+        getById: (route) =>
+          route.handler(() => ({ status: 200, body: { name: "user" } })),
+      });
+
+    await supertest(makeApp(toExpressRouter(built))).get("/users/1");
+    expect(calls).toEqual(["middleware"]);
+  });
+
+  it("can be shared across multiple routes", async () => {
+    const withRole = defineMiddleware(() => ({ role: "admin" }));
+
+    const built = createRouter(GetAndPatchUserPacts).routes({
+      get: (route) =>
+        route.use(withRole).handler(({ extensions }) => ({
+          status: 200,
+          body: { name: extensions.role },
+        })),
+      update: (route) =>
+        route.use(withRole).handler(() => ({ status: 204, body: undefined })),
+    });
+
+    const res = await supertest(makeApp(toExpressRouter(built))).get(
+      "/users/1",
+    );
+    expect(res.status).toBe(200);
+    expect(res.body.name).toBe("admin");
+  });
+
+  it("has access to the Express request via framework context", async () => {
+    const withHeader = defineMiddleware(({ req }) => ({
+      xCustom: req.headers["x-custom"] as string,
+    }));
+
+    const built = createRouter(GetUserPacts).routes({
+      getById: (route) =>
+        route.use(withHeader).handler(({ extensions }) => ({
+          status: 200,
+          body: { name: extensions.xCustom },
+        })),
+    });
+
+    const res = await supertest(makeApp(toExpressRouter(built)))
+      .get("/users/1")
+      .set("x-custom", "hello");
+    expect(res.status).toBe(200);
+    expect(res.body.name).toBe("hello");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// useNative
+// ---------------------------------------------------------------------------
+
+describe("toExpressRouter - useNative", () => {
+  it("runs a native route-level middleware before the handler", async () => {
+    const calls: string[] = [];
+
+    const built = createRouter(GetUserPacts).routes({
+      getById: (route) =>
+        route
+          .useNative((_req, _res, next) => {
+            calls.push("native");
+            next();
+          })
+          .handler(() => {
+            calls.push("handler");
+            return { status: 200, body: { name: "user" } };
+          }),
+    });
+
+    await supertest(makeApp(toExpressRouter(built))).get("/users/1");
+    expect(calls).toEqual(["native", "handler"]);
+  });
+
+  it("runs a native router-level middleware for every route", async () => {
+    const calls: string[] = [];
+
+    const built = createRouter(GetUserPacts)
+      .useNative((_req, _res, next) => {
+        calls.push("native-router");
+        next();
+      })
+      .routes({
+        getById: (route) =>
+          route.handler(() => {
+            calls.push("handler");
+            return { status: 200, body: { name: "user" } };
+          }),
+      });
+
+    await supertest(makeApp(toExpressRouter(built))).get("/users/1");
+    expect(calls).toEqual(["native-router", "handler"]);
+  });
+
+  it("runs middlewares in order: router-level native then route-level native", async () => {
+    const calls: string[] = [];
+
+    const built = createRouter(GetUserPacts)
+      .useNative((_req, _res, next) => {
+        calls.push("native-router");
+        next();
+      })
+      .routes({
+        getById: (route) =>
+          route
+            .useNative((_req, _res, next) => {
+              calls.push("native-route");
+              next();
+            })
+            .handler(() => {
+              calls.push("handler");
+              return { status: 200, body: { name: "user" } };
+            }),
+      });
+
+    await supertest(makeApp(toExpressRouter(built))).get("/users/1");
+    expect(calls).toEqual(["native-router", "native-route", "handler"]);
+  });
+
+  it("runs internal and native middlewares in registration order", async () => {
+    const calls: string[] = [];
+
+    const built = createRouter(GetUserPacts).routes({
+      getById: (route) =>
+        route
+          .use(() => {
+            calls.push("internal-1");
+          })
+          .useNative((_req, _res, next) => {
+            calls.push("native");
+            next();
+          })
+          .use(() => {
+            calls.push("internal-2");
+          })
+          .handler(() => {
+            calls.push("handler");
+            return { status: 200, body: { name: "user" } };
+          }),
+    });
+
+    await supertest(makeApp(toExpressRouter(built))).get("/users/1");
+    expect(calls).toEqual(["internal-1", "native", "internal-2", "handler"]);
+  });
+
+  it("allows native middleware to modify the request before the handler", async () => {
+    const built = createRouter(GetUserPacts).routes({
+      getById: (route) =>
+        route
+          .useNative((req, _res, next) => {
+            req.headers["x-injected"] = "injected-value";
+            next();
+          })
+          .handler(({ req }) => ({
+            status: 200,
+            body: { name: req.headers["x-injected"] as string },
+          })),
+    });
+
+    const res = await supertest(makeApp(toExpressRouter(built))).get(
+      "/users/1",
+    );
+    expect(res.status).toBe(200);
+    expect(res.body.name).toBe("injected-value");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Duplicate route detection
+// ---------------------------------------------------------------------------
+
+describe("toExpressRouter - duplicate route detection", () => {
+  it("throws on duplicate method+path within a pact group", () => {
+    const built = createRouter(DupPacts).routes({
+      a: (route) => route.handler(() => ({ status: 200, body: { name: "a" } })),
+      b: (route) => route.handler(() => ({ status: 200, body: { name: "b" } })),
+    });
+
+    expect(() => toExpressRouter(built)).toThrow();
   });
 
   it("allows same path with different HTTP methods", () => {
-    expect(() =>
-      createRouter({
-        basePath: "/api/v1",
-        routeGroups: [
-          defineRouteGroup({
-            endpoints: [
-              defineEndpoint({ pact: getUsersPact, handler: vi.fn() }),
-              defineEndpoint({ pact: createUserPact, handler: vi.fn() }),
-            ],
-          }),
-        ],
-      }),
-    ).not.toThrow();
+    const built = createRouter(GetAndPatchUserPacts).routes({
+      get: (route) =>
+        route.handler(() => ({ status: 200, body: { name: "user" } })),
+      update: (route) =>
+        route.handler(() => ({ status: 204, body: undefined })),
+    });
+
+    expect(() => toExpressRouter(built)).not.toThrow();
   });
 });

@@ -1,0 +1,189 @@
+import {
+  type BuiltRouter,
+  exhaustiveGuard,
+  type HttpMethod,
+  isFinalizedRoute,
+  ResponseValidationError,
+  validateRequest,
+  validateResponse,
+} from "@routepact/core";
+import { Hono, type MiddlewareHandler } from "hono";
+import { every } from "hono/combine";
+import type { ContentfulStatusCode, StatusCode } from "hono/utils/http-status";
+import type { HonoFrameworkContext } from "./types.js";
+
+const ROUTEPACT_QUERY = "routepact_query";
+const ROUTEPACT_BODY = "routepact_body";
+const ROUTEPACT_EXTENSIONS = "routepact_extensions";
+
+function registerHttpMethod(
+  app: Hono,
+  path: string,
+  method: HttpMethod,
+  ...handlers: MiddlewareHandler[]
+): void {
+  switch (method) {
+    case "get":
+      app.get(path, every(...handlers));
+      break;
+    case "post":
+      app.post(path, every(...handlers));
+      break;
+    case "put":
+      app.put(path, every(...handlers));
+      break;
+    case "patch":
+      app.patch(path, every(...handlers));
+      break;
+    case "delete":
+      app.delete(path, every(...handlers));
+      break;
+    default:
+      exhaustiveGuard(method);
+  }
+}
+
+export function toHonoRouter(
+  built: BuiltRouter<HonoFrameworkContext, MiddlewareHandler>,
+): Hono {
+  const app = new Hono();
+  const registeredRoutes = new Set<string>();
+
+  try {
+    for (const [key, route] of Object.entries(built.pact)) {
+      const rawHandler = built.handlers[key];
+      if (!rawHandler) {
+        throw new Error(`Missing handler for route "${key}"`);
+      }
+
+      const method = route.method.toLowerCase() as HttpMethod;
+      const routeKey = `${route.path}:${method}`;
+
+      if (registeredRoutes.has(routeKey)) {
+        throw new Error(
+          `Duplicate route detected: [${method.toUpperCase()}] ${route.path}. ` +
+            `Each endpoint must have a unique combination of path and HTTP method.`,
+        );
+      }
+      registeredRoutes.add(routeKey);
+
+      if (!isFinalizedRoute(rawHandler)) {
+        throw new Error(
+          `Handler for route "${key}" is not a finalized route. Use RouteBuilder.handler() to finalize it.`,
+        );
+      }
+
+      const routeMiddlewares = [
+        ...built.middlewares,
+        ...rawHandler._middlewares,
+      ];
+      const handlerFn = rawHandler._handler;
+
+      try {
+        const validationMiddleware: MiddlewareHandler = async (c, next) => {
+          const rawQuery = c.req.query();
+          const query = route.query
+            ? await validateRequest(route.query, rawQuery)
+            : rawQuery;
+
+          const rawBody = route.request
+            ? await c.req.json().catch(() => undefined)
+            : undefined;
+          const body = route.request
+            ? await validateRequest(route.request, rawBody)
+            : rawBody;
+
+          c.set(ROUTEPACT_QUERY, query);
+          c.set(ROUTEPACT_BODY, body);
+          await next();
+        };
+
+        const honoMiddlewares = routeMiddlewares.map(
+          (middleware): MiddlewareHandler => {
+            if (middleware.type === "native") {
+              return middleware.fn;
+            } else {
+              return async (c, next) => {
+                const extensions =
+                  (c.get(ROUTEPACT_EXTENSIONS) as Record<string, unknown>) ??
+                  {};
+                const params = c.req.param();
+                const query =
+                  (c.get(ROUTEPACT_QUERY) as Record<string, unknown>) ??
+                  c.req.query();
+                const body = c.get(ROUTEPACT_BODY);
+                const result = await middleware.fn({
+                  extensions,
+                  params,
+                  query,
+                  body,
+                  c,
+                  // biome-ignore lint/suspicious/noExplicitAny: route type is erased in FinalizedRoute
+                } as any);
+                if (result != null) {
+                  c.set(ROUTEPACT_EXTENSIONS, { ...extensions, ...result });
+                }
+                await next();
+              };
+            }
+          },
+        );
+
+        registerHttpMethod(
+          app,
+          route.path,
+          method,
+          validationMiddleware,
+          every(...honoMiddlewares),
+          async (c) => {
+            const params = c.req.param();
+            const query = c.get(ROUTEPACT_QUERY) ?? c.req.query();
+            const body = c.get(ROUTEPACT_BODY);
+            const extensions = c.get(ROUTEPACT_EXTENSIONS) ?? {};
+
+            const handlerResult = await handlerFn({
+              params,
+              query,
+              body,
+              extensions,
+              c,
+              // biome-ignore lint/suspicious/noExplicitAny: framework ctx cast
+            } as any);
+
+            if (handlerResult === undefined) {
+              return c.body(null, 204);
+            }
+
+            const { status = 200, body: responseBody } = handlerResult as {
+              status?: StatusCode;
+              body: unknown;
+            };
+
+            if (route.response && responseBody !== undefined) {
+              const validation = validateResponse(route.response, responseBody);
+              if ("issues" in validation) {
+                throw new ResponseValidationError(validation.issues);
+              }
+              return c.json(validation.value, status as ContentfulStatusCode);
+            }
+
+            if (responseBody !== undefined) {
+              return c.json(responseBody, status as ContentfulStatusCode);
+            }
+
+            return c.body(null, status as StatusCode);
+          },
+        );
+      } catch (error) {
+        throw new Error(
+          `Failed to register endpoint [${method.toUpperCase()}] ${route.path}`,
+          { cause: error },
+        );
+      }
+    }
+
+    return app;
+  } catch (error) {
+    throw new Error("API Router Setup Failed", { cause: error });
+  }
+}

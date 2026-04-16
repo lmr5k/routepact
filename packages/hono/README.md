@@ -1,0 +1,240 @@
+# @routepact/hono
+
+Hono adapter for `@routepact/core` pacts. Provides a fluent router builder, automatic request/response validation, and support for both typed and native Hono middleware.
+
+## Installation
+
+```bash
+npm install @routepact/hono @routepact/core hono
+```
+
+You also need a schema library that implements the [Standard Schema](https://standardschema.dev/) interface (e.g. Zod, Valibot, ArkType) for defining your pacts.
+
+```bash
+npm install zod    # or valibot, arktype, etc.
+```
+
+## Core concepts
+
+### `createRouter(pact)`
+
+Creates a `RouterBuilder` for the given pact. Chain `.use()`, `.useNative()`, and `.routes()` to configure it, then pass the result to `toHonoRouter`.
+
+```ts
+import { createRouter, toHonoRouter } from "@routepact/hono";
+import { definePact } from "@routepact/core";
+import { z } from "zod";
+
+const PostPacts = definePact({
+  getById: {
+    method: "get",
+    path: "/posts/:id",
+    response: z.object({ id: z.string(), title: z.string() }),
+  },
+  create: {
+    method: "post",
+    path: "/posts",
+    request: z.object({ title: z.string() }),
+    response: z.object({ id: z.string(), title: z.string() }),
+  },
+});
+
+const built = createRouter(PostPacts).routes({
+  getById: (route) =>
+    route.handler(({ params }) => ({
+      status: 200,
+      body: { id: params.id, title: "Hello" },
+    })),
+  create: (route) =>
+    route.handler(({ body }) => ({
+      status: 201,
+      body: { id: "1", title: body.title },
+    })),
+});
+
+export default toHonoRouter(built);
+```
+
+### `toHonoRouter(built)`
+
+Converts a `BuiltRouter` into a Hono app instance. Throws `"API Router Setup Failed"` if any handler is missing or a duplicate route is detected.
+
+### Handler return value
+
+Return `{ status, body }` from the handler. When a `response` schema is defined on the pact, `body` is validated before sending. Return `{ status: 204, body: undefined }` to send an empty response.
+
+```ts
+route.handler(() => ({ status: 200, body: { id: "1", title: "Hello" } }))
+route.handler(() => ({ status: 204, body: undefined }))
+```
+
+### Handler context
+
+| Property     | Type                          | Description                                                                        |
+| ------------ | ----------------------------- | ---------------------------------------------------------------------------------- |
+| `params`     | inferred from path string     | Path parameters (e.g. `{ id: string }` for `/posts/:id`). `never` if no params.   |
+| `query`      | inferred from `query` schema  | Validated query parameters. `never` if the pact has no `query` schema.            |
+| `body`       | inferred from `request` schema | Parsed and validated request body. `never` if the pact has no `request` schema.  |
+| `extensions` | merged middleware returns     | Typed object with all additions returned by upstream middleware. `{}` if none.     |
+| `c`          | `Context`                     | Hono `Context` — use for headers, cookies, raw request/response, etc.             |
+
+---
+
+## Middleware
+
+### Router-level middleware (`.use()`)
+
+Runs for every route in the router. Can return an object to add typed properties to `extensions` in downstream middleware and handlers.
+
+```ts
+const built = createRouter(PostPacts)
+  .use(({ c }) => ({ userId: c.req.header("x-user-id") ?? "" }))
+  .routes({
+    getById: (route) =>
+      route.handler(({ extensions }) => ({
+        status: 200,
+        body: { id: "1", title: `Viewed by ${extensions.userId}` },
+      })),
+    // ...
+  });
+```
+
+If the middleware doesn't need to add anything to `extensions`, return `void` (or nothing):
+
+```ts
+createRouter(PostPacts).use(() => {
+  console.log("request received");
+});
+```
+
+### Route-level middleware (`.use()`)
+
+Runs only for a specific route. Same signature as router-level middleware, but has access to the route's `params`, `query`, and `body` in addition to `extensions`.
+
+```ts
+route
+  .use(({ params }) => ({ capturedId: params.id }))
+  .handler(({ extensions }) => ({
+    status: 200,
+    body: { id: extensions.capturedId, title: "Hello" },
+  }))
+```
+
+### `defineMiddleware`
+
+Helper for defining reusable typed middleware. Pre-typed with the Hono framework context so you get autocomplete on `c`.
+
+```ts
+import { defineMiddleware } from "@routepact/hono";
+
+const withAuth = defineMiddleware(({ c }) => {
+  const userId = c.req.header("x-user-id");
+  if (!userId) throw new Error("Unauthorized");
+  return { userId };
+});
+
+// Use at router or route level
+createRouter(PostPacts)
+  .use(withAuth)
+  .routes({ ... });
+
+// Or on a specific route
+route.use(withAuth).handler(({ extensions }) => {
+  // extensions.userId is typed as string
+});
+```
+
+Middleware defined with `defineMiddleware` can be shared across routers and routes.
+
+### Native Hono middleware (`.useNative()`)
+
+Use standard Hono `MiddlewareHandler` functions directly. Native middleware runs in registration order alongside internal middleware and supports onion-style execution (code after `await next()` runs after the handler).
+
+```ts
+import { compress } from "hono/compress";
+
+// Router level
+createRouter(PostPacts)
+  .useNative(compress())
+  .routes({ ... });
+
+// Route level — with onion execution
+route
+  .useNative(async (c, next) => {
+    console.log("before handler");
+    await next();
+    console.log("after handler");
+  })
+  .handler(() => ({ status: 200, body: { id: "1", title: "Hello" } }))
+```
+
+### Middleware execution order
+
+Middleware runs in registration order. Router-level middleware (both internal and native) always runs before route-level middleware. Native middleware supports onion-style execution.
+
+```ts
+createRouter(PostPacts)
+  .useNative(async (_c, next) => { calls.push("router-native"); await next(); })
+  .routes({
+    getById: (route) =>
+      route
+        .use(() => calls.push("route-internal"))
+        .useNative(async (_c, next) => { calls.push("route-native"); await next(); })
+        .handler(() => { calls.push("handler"); return { status: 200, body: { id: "1", title: "Hi" } }; }),
+  });
+
+// Order: router-native → route-internal → route-native → handler
+```
+
+---
+
+## Validation
+
+Request and response validation is applied automatically when a pact has the corresponding schemas.
+
+**Request validation** — if the pact has a `request` schema (for `POST`/`PATCH`/`PUT`) or a `query` schema, the incoming data is validated before the handler runs. On failure, a `RequestValidationError` (status 400) is thrown.
+
+**Response validation** — if the pact has a `response` schema, the return value of the handler is validated before it is sent. On failure, a `ResponseValidationError` (status 500) is thrown.
+
+Register an error handler on the Hono app to format validation errors:
+
+```ts
+import { RequestValidationError, ResponseValidationError, ValidationError } from "@routepact/hono";
+
+const app = toHonoRouter(built);
+
+app.onError((err, c) => {
+  if (err instanceof RequestValidationError) {
+    return c.json({ message: "Invalid request", errors: err.cause }, 400);
+  }
+  if (err instanceof ResponseValidationError) {
+    console.error("Response validation failed:", err.cause);
+    return c.json({ message: "Internal server error" }, 500);
+  }
+  // Or catch any validation error:
+  if (err instanceof ValidationError) {
+    return c.json({ message: err.message }, err.status as any);
+  }
+  return c.json({ message: "Internal server error" }, 500);
+});
+```
+
+---
+
+## Duplicate route detection
+
+`toHonoRouter` throws at startup if two routes in a pact share the same HTTP method and path. Same path with different methods is allowed.
+
+---
+
+## Type reference
+
+| Export                    | Description                                                               |
+| ------------------------- | ------------------------------------------------------------------------- |
+| `createRouter(pact)`      | Creates a `RouterBuilder` typed for Hono                                  |
+| `toHonoRouter(built)`     | Converts a `BuiltRouter` into a Hono app instance                         |
+| `defineMiddleware(fn)`    | Creates a reusable typed middleware with Hono framework context           |
+| `ValidationError`         | Base class — has `status` and `cause: StandardSchemaV1.Issue[]`           |
+| `RequestValidationError`  | Thrown on invalid request body or query (400)                             |
+| `ResponseValidationError` | Thrown on invalid response body (500)                                     |
+| `HonoFrameworkContext`    | `{ c: Context }` — the Hono context passed to all middleware and handlers |

@@ -1,6 +1,6 @@
 # @routepact/express
 
-Express adapter for `@routepact/core` pacts. Provides type-safe endpoint builders, request/response validation middleware, and a versioned router factory.
+Express adapter for `@routepact/core` pacts. Provides a fluent router builder, automatic request/response validation, and support for both typed and native Express middleware.
 
 ## Installation
 
@@ -9,7 +9,7 @@ npm install @routepact/express @routepact/core express
 npm install -D @types/express
 ```
 
-You also need a schema library that implements the [Standard Schema](https://standardschema.dev/) interface (e.g. Zod, Valibot, ArkType) for defining your pacts. Examples below use Zod but any Standard Schema-compatible library works.
+You also need a schema library that implements the [Standard Schema](https://standardschema.dev/) interface (e.g. Zod, Valibot, ArkType) for defining your pacts.
 
 ```bash
 npm install zod    # or valibot, arktype, etc.
@@ -17,247 +17,209 @@ npm install zod    # or valibot, arktype, etc.
 
 ## Core concepts
 
-### `defineEndpoint`
+### `createRouter(pact)`
 
-Wraps a handler with a pact. Instead of receiving the raw Express `req`/`res`, the handler receives a typed **context object** whose types are inferred directly from the pact's schemas.
+Creates a `RouterBuilder` for the given pact. Chain `.use()`, `.useNative()`, and `.routes()` to configure it, then pass the result to `toExpressRouter`.
 
 ```ts
-import { defineEndpoint } from "@routepact/express";
-import { PostPacts } from "../shared/pacts/post.pact";
+import { createRouter, toExpressRouter } from "@routepact/express";
+import { definePact } from "@routepact/core";
+import express from "express";
+import { z } from "zod";
 
-const createPost = defineEndpoint({
-  pact: PostPacts.create,
-  handler: async ({ body, res }) => {
-    // body is typed as { title: string; body: string } (from pact.request)
-    const post = await db.posts.insert(body);
-
-    // res.json only accepts the shape defined by PostPacts.create.response
-    res.status(201).json(post);
+const PostPacts = definePact({
+  getById: {
+    method: "get",
+    path: "/posts/:id",
+    response: z.object({ id: z.string(), title: z.string() }),
   },
-});
-```
-
-**Returning a value** is a shorthand for `res.json(value)` - the framework calls it for you:
-
-```ts
-const createPost = defineEndpoint({
-  pact: PostPacts.create,
-  handler: async ({ body }) => {
-    return await db.posts.insert(body); // sent as res.json(post) automatically
-  },
-});
-```
-
-#### Context properties
-
-| Property      | Type                      | Description                                                                     |
-| ------------- | ------------------------- | ------------------------------------------------------------------------------- |
-| `body`        | inferred from `request`   | Parsed and validated request body. `never` if the pact has no request schema.   |
-| `params`      | inferred from path string | Path parameters (e.g. `{ id: string }` for `/posts/:id`). `never` if no params. |
-| `query`       | inferred from `query`     | Validated query parameters. `never` if the pact has no query schema.            |
-| `extensions`  | merged middleware returns | Typed object containing all additions returned by endpoint middlewares. `{}` if none. |
-| `req`         | `Request`                 | Raw Express request - use for headers, cookies, IP, etc.                        |
-| `res`         | `TypedServerResponse<TBody>` | Express response with `json()` typed to the pact's response schema.          |
-| `next`        | `NextFunction`            | Express next function - use to forward errors to your error handler.            |
-
-```ts
-const getPostById = defineEndpoint({
-  pact: PostPacts.getById, // path: "/posts/:id"
-  handler: ({ params }) => {
-    // params is typed as { id: string }
-    return db.posts.findById(params.id);
+  create: {
+    method: "post",
+    path: "/posts",
+    request: z.object({ title: z.string() }),
+    response: z.object({ id: z.string(), title: z.string() }),
   },
 });
 
-const listPosts = defineEndpoint({
-  pact: PostPacts.list, // has query schema with optional page field
-  handler: ({ query }) => {
-    // query is typed as { page?: string }
-    return db.posts.list({ page: query.page });
-  },
+const built = createRouter(PostPacts).routes({
+  getById: (route) =>
+    route.handler(({ params }) => ({
+      status: 200,
+      body: { id: params.id, title: "Hello" },
+    })),
+  create: (route) =>
+    route.handler(({ body }) => ({
+      status: 201,
+      body: { id: "1", title: body.title },
+    })),
 });
+
+const app = express();
+app.use(express.json());
+app.use(toExpressRouter(built));
+app.listen(3000);
 ```
 
-For anything beyond body/params/query - headers, cookies, IP address, etc. - use `ctx.req`:
+### `toExpressRouter(built)`
+
+Converts a `BuiltRouter` into an Express `Router` that can be mounted with `app.use()`. Throws `"API Router Setup Failed"` if any handler is missing or a duplicate route is detected.
+
+### Handler return value
+
+Return `{ status, body }` from the handler. When a `response` schema is defined on the pact, `body` is validated before sending. Return `{ status: 204, body: undefined }` to send an empty response.
 
 ```ts
-const createPost = defineEndpoint({
-  pact: PostPacts.create,
-  handler: ({ body, req }) => {
-    const ip = req.ip;
-    // ...
-  },
-});
+route.handler(() => ({ status: 200, body: { id: "1", title: "Hello" } }))
+route.handler(() => ({ status: 204, body: undefined }))
 ```
 
-### `createRouter`
+### Handler context
 
-Takes a config with a `basePath` and route groups and returns an Express router mounted at that path.
+| Property     | Type                         | Description                                                                        |
+| ------------ | ---------------------------- | ---------------------------------------------------------------------------------- |
+| `params`     | inferred from path string    | Path parameters (e.g. `{ id: string }` for `/posts/:id`). `never` if no params.   |
+| `query`      | inferred from `query` schema | Validated query parameters. `never` if the pact has no `query` schema.            |
+| `body`       | inferred from `request` schema | Parsed and validated request body. `never` if the pact has no `request` schema. |
+| `extensions` | merged middleware returns    | Typed object with all additions returned by upstream middleware. `{}` if none.     |
+| `req`        | `RoutePactRequest`           | Raw Express request — use for headers, cookies, IP, etc.                           |
+| `res`        | `Response`                   | Express response object.                                                           |
+| `next`       | `NextFunction`               | Express next function — use to forward errors to your error handler.               |
 
-```ts
-import { createRouter } from "@routepact/express";
-import {
-  createPost,
-  getPostById,
-  listPosts,
-  updatePost,
-  deletePost,
-} from "./post.endpoints";
-
-export const postRouter = createRouter({
-  basePath: "/api/v1",
-  routeGroups: [
-    {
-      description: "Posts",
-      endpoints: [listPosts, getPostById, createPost, updatePost, deletePost],
-    },
-  ],
-});
-
-// Mount in your Express app
-app.use(postRouter);
-// Routes are now available at /api/v1/posts, /api/v1/posts/:id, etc.
-```
-
-**Options:**
-
-```ts
-createRouter(config, {
-  logger: myLogger, // default: console - must have an `error` method
-});
-```
-
-The router detects and throws on duplicate route registrations (`[method] path` pairs) at startup rather than silently shadowing them.
-
-### `defineRouteGroup`
-
-Helper to define a route group with full type checking before passing it to `createRouter`:
-
-```ts
-import { defineRouteGroup } from "@routepact/express";
-
-const publicRoutes = defineRouteGroup({
-  description: "Public routes",
-  endpoints: [listPosts, getPostById],
-});
-```
+---
 
 ## Middleware
 
-### Group middleware
+### Router-level middleware (`.use()`)
 
-Apply Express middleware to every endpoint in a route group. Common use case: protecting a group of routes with an auth check.
+Runs for every route in the router. Can return an object to add typed properties to `extensions` in downstream middleware and handlers.
 
 ```ts
-import { createRouter } from "@routepact/express";
-import { requireAuth } from "./middlewares/auth";
-import { listPosts, createPost } from "./post.endpoints";
+const built = createRouter(PostPacts)
+  .use(({ req }) => ({ userId: req.headers["x-user-id"] as string }))
+  .routes({
+    getById: (route) =>
+      route.handler(({ extensions }) => ({
+        status: 200,
+        body: { id: "1", title: `Viewed by ${extensions.userId}` },
+      })),
+    // ...
+  });
+```
 
-const router = createRouter({
-  basePath: "/api/v1",
-  routeGroups: [
-    {
-      description: "Public routes",
-      endpoints: [listPosts],
-    },
-    {
-      description: "Protected routes",
-      middlewares: [requireAuth],
-      endpoints: [createPost],
-    },
-  ],
+If the middleware doesn't need to add anything to `extensions`, return `void` (or nothing):
+
+```ts
+createRouter(PostPacts).use(() => {
+  console.log("request received");
 });
 ```
 
-### Endpoint middleware (`createEndpointMiddleware`)
+### Route-level middleware (`.use()`)
 
-Type-safe middleware that adds properties directly to the handler context. The properties returned by the middleware are merged into the context type seen by the handler.
+Runs only for a specific route. Same signature as router-level middleware, but has access to the route's `params`, `query`, and `body` in addition to `extensions`.
 
 ```ts
-import { createEndpointMiddleware, defineEndpoint } from "@routepact/express";
-import { PostPacts } from "../shared/pacts/post.pact";
-import { getSessionFromRequest } from "./auth";
+route
+  .use(({ params, body }) => ({ capturedId: params.id }))
+  .handler(({ extensions }) => ({
+    status: 200,
+    body: { id: extensions.capturedId, title: "Hello" },
+  }))
+```
 
-// Declare what this middleware adds to the context
-const withUser = createEndpointMiddleware(async (req) => {
-  const session = await getSessionFromRequest(req);
-  if (!session) throw new Error("Unauthorized");
-  return { user: session.user }; // TypeScript infers { user: User }
+### `defineMiddleware`
+
+Helper for defining reusable typed middleware. Pre-typed with the Express framework context so you get autocomplete on `req`, `res`, and `next`.
+
+```ts
+import { defineMiddleware } from "@routepact/express";
+
+const withAuth = defineMiddleware(({ req }) => {
+  const userId = req.headers["x-user-id"] as string;
+  if (!userId) throw new Error("Unauthorized");
+  return { userId };
 });
 
-const createPost = defineEndpoint({
-  pact: PostPacts.create,
-  middlewares: [withUser],
-  handler: async ({ body, extensions }) => {
-    // extensions.user is typed as User - no casting needed
-    return db.posts.insert({ ...body, authorId: extensions.user.id });
-  },
+// Use at router or route level
+createRouter(PostPacts)
+  .use(withAuth)
+  .routes({ ... });
+
+// Or on a specific route
+route.use(withAuth).handler(({ extensions }) => {
+  // extensions.userId is typed as string
 });
 ```
 
-Multiple middlewares are supported and their added types are merged:
+Middleware defined with `defineMiddleware` can be shared across routers and routes.
+
+### Native Express middleware (`.useNative()`)
+
+Use standard Express `RequestHandler` functions directly. Native middleware runs in registration order alongside internal middleware.
 
 ```ts
-const getPost = defineEndpoint({
-  pact: PostPacts.getById,
-  middlewares: [withUser, withRateLimit],
-  handler: async ({ params, extensions }) => {
-    // extensions has both .user (from withUser) and .rateLimit (from withRateLimit)
-  },
-});
+import compression from "compression";
+
+// Router level
+createRouter(PostPacts)
+  .useNative(compression())
+  .routes({ ... });
+
+// Route level
+route
+  .useNative((req, res, next) => {
+    req.headers["x-injected"] = "value";
+    next();
+  })
+  .handler(({ req }) => ({
+    status: 200,
+    body: { id: req.headers["x-injected"] as string, title: "Hello" },
+  }))
 ```
 
-## Validation middleware
+### Middleware execution order
 
-Request and response validation is applied automatically when a pact has the corresponding schemas. You don't need to call these manually unless you want to use them outside of `createRouter`.
+Middleware runs in registration order. Router-level middleware (both internal and native) always runs before route-level middleware.
 
 ```ts
-import {
-  createRequestValidationMiddleware,
-  createResponseValidationMiddleware,
-} from "@routepact/express";
-import { z } from "zod";
+createRouter(PostPacts)
+  .use(() => calls.push("router-internal"))
+  .useNative((_req, _res, next) => { calls.push("router-native"); next(); })
+  .routes({
+    getById: (route) =>
+      route
+        .use(() => calls.push("route-internal"))
+        .useNative((_req, _res, next) => { calls.push("route-native"); next(); })
+        .handler(() => { calls.push("handler"); return { status: 200, body: { id: "1", title: "Hi" } }; }),
+  });
 
-// Validates req.body against the schema, result available as ctx.body
-app.use(createRequestValidationMiddleware(z.object({ name: z.string() })));
-
-// Validates res.json(...) before sending
-app.use(
-  createResponseValidationMiddleware(
-    z.object({ id: z.string(), name: z.string() }),
-  ),
-);
+// Order: router-internal → router-native → route-internal → route-native → handler
 ```
 
-### Validation errors
+---
 
-When validation fails, the middleware calls `next(error)` with one of these:
+## Validation
 
-| Error class               | Status | When                                       |
-| ------------------------- | ------ | ------------------------------------------ |
-| `RequestValidationError`  | 400    | `req.body` or `req.query` fails validation |
-| `ResponseValidationError` | 500    | `res.json(...)` fails the response schema  |
+Request and response validation is applied automatically when a pact has the corresponding schemas.
 
-Both expose a `cause` property with the Standard Schema issues array. Register an error handler in your Express app to format them:
+**Request validation** — if the pact has a `request` schema (for `POST`/`PATCH`/`PUT`) or a `query` schema, the incoming data is validated before the handler runs. On failure, `next(error)` is called with a `RequestValidationError` (status 400).
+
+**Response validation** — if the pact has a `response` schema, the return value of the handler is validated before it is sent. On failure, `next(error)` is called with a `ResponseValidationError` (status 500).
+
+Register an error handler in your Express app to format validation errors:
 
 ```ts
-import {
-  ValidationError,
-  RequestValidationError,
-  ResponseValidationError,
-} from "@routepact/express";
+import { RequestValidationError, ResponseValidationError, ValidationError } from "@routepact/express";
 
 app.use((err, req, res, next) => {
   if (err instanceof RequestValidationError) {
-    return res
-      .status(400)
-      .json({ message: "Invalid request", errors: err.cause });
+    return res.status(400).json({ message: "Invalid request", errors: err.cause });
   }
   if (err instanceof ResponseValidationError) {
     console.error("Response validation failed:", err.cause);
     return res.status(500).json({ message: "Internal server error" });
   }
-  // Or catch any validation error regardless of type:
+  // Or catch any validation error:
   if (err instanceof ValidationError) {
     return res.status(err.status).json({ message: err.message });
   }
@@ -265,27 +227,24 @@ app.use((err, req, res, next) => {
 });
 ```
 
+---
+
+## Duplicate route detection
+
+`toExpressRouter` throws at startup if two routes in a pact share the same HTTP method and path. Same path with different methods is allowed.
+
+---
+
 ## Type reference
 
-| Export                                        | Description                                                                |
-| --------------------------------------------- | -------------------------------------------------------------------------- |
-| `defineEndpoint(config)`                      | Creates a typed endpoint from a pact + handler                             |
-| `defineRouteGroup(group)`                     | Creates a typed route group                                                |
-| `createEndpointMiddleware(handler)`           | Creates a type-augmenting middleware                                       |
-| `createRouter(config, options?)`              | Builds a versioned Express router                                          |
-| `createRequestValidationMiddleware(schema)`   | Validates `req.body` and stores result in handler context as `body`        |
-| `createResponseValidationMiddleware(schema?)` | Validates `res.json(...)` output before sending                            |
-| `ValidationError`                             | Base class for all validation errors - has `status` and `cause: StandardSchemaV1.Issue[]` |
-| `RequestValidationError`                      | Extends `ValidationError` - thrown on bad request body or query (400)      |
-| `ResponseValidationError`                     | Extends `ValidationError` - thrown on bad response body (500)              |
-| `PactHandlerContext<TPact, TMiddlewares>`     | The typed context object passed to every handler - middleware additions are under `.extensions` |
-| `TypedServerResponse<TBody>`                  | Express `Response` with `json()` narrowed to `TBody`                       |
-| `PactServerRequest`                           | Express `Request` extended with the `_routepact` namespace                 |
-| `PactServerRequestHandler`                    | Request handler using `PactServerRequest` and `PactServerResponse`         |
-| `PactServerResponse<TPact>`                   | `TypedResponse` specialised for a pact's response schema                   |
-| `EndpointMiddleware<TAdds>`                   | A middleware that augments the handler context with `TAdds`                |
-| `RouteEndpoint<TPact, TMiddlewares>`          | Full endpoint type including handler and middlewares                       |
-| `RouteGroup`                                  | A group of endpoints with optional shared middleware                       |
-| `RouterConfig`                                | Config passed to `createRouter`                                            |
-| `RouterOptions`                               | Options passed to `createRouter` - `logger`                                |
-| `Logger`                                      | `Pick<Console, "error">` - the logger interface expected by `createRouter` |
+| Export                       | Description                                                                        |
+| ---------------------------- | ---------------------------------------------------------------------------------- |
+| `createRouter(pact)`         | Creates a `RouterBuilder` typed for Express                                        |
+| `toExpressRouter(built)`     | Converts a `BuiltRouter` into an Express `Router`                                  |
+| `defineMiddleware(fn)`       | Creates a reusable typed middleware with Express framework context                 |
+| `ValidationError`            | Base class — has `status` and `cause: StandardSchemaV1.Issue[]`                    |
+| `RequestValidationError`     | Thrown on invalid request body or query (400)                                      |
+| `ResponseValidationError`    | Thrown on invalid response body (500)                                              |
+| `ExpressFrameworkContext`    | `{ req: RoutePactRequest, res: Response, next: NextFunction }`                     |
+| `RoutePactRequest`           | Express `Request` extended with the `_routepact` internal namespace                |
+| `RoutePactRequestHandler`    | Express request handler typed to use `RoutePactRequest`                            |
