@@ -46,15 +46,19 @@ export function createRouter<
   );
 }
 
-export function defineMiddleware<TFrameworkCtx extends object = object>() {
+export function defineMiddleware<TFrameworkContext extends object = object>() {
   function define<TAdds extends object>(
-    fn: (ctx: SharedMiddlewareContext<TFrameworkCtx>) => TAdds | Promise<TAdds>,
+    fn: (
+      ctx: SharedMiddlewareContext<TFrameworkContext>,
+    ) => TAdds | Promise<TAdds>,
   ): typeof fn;
   function define(
-    fn: (ctx: SharedMiddlewareContext<TFrameworkCtx>) => void | Promise<void>,
+    fn: (
+      ctx: SharedMiddlewareContext<TFrameworkContext>,
+    ) => void | Promise<void>,
   ): typeof fn;
   function define(
-    fn: (ctx: SharedMiddlewareContext<TFrameworkCtx>) => unknown,
+    fn: (ctx: SharedMiddlewareContext<TFrameworkContext>) => unknown,
   ) {
     return fn;
   }

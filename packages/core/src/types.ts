@@ -51,13 +51,13 @@ export type MiddlewareContext<
 } & TFrameworkContext;
 
 export type InternalMiddlewareHandler<
-  TFrameworkCtx,
+  TFrameworkContext,
   TExtension extends Record<string, unknown>,
   TRoute extends AnyPactRoute = AnyPactRoute,
 > = {
   type: "internal";
   fn: (
-    ctx: MiddlewareContext<TFrameworkCtx, TExtension, TRoute>,
+    ctx: MiddlewareContext<TFrameworkContext, TExtension, TRoute>,
   ) => object | Promise<object> | void | Promise<void>;
 };
 
@@ -77,13 +77,13 @@ export type AnyMiddlewareHandler<
 
 export type HandlerContext<
   TRoute extends AnyPactRoute,
-  TExts extends object,
+  TExtensions extends Record<string, unknown>,
   TFrameworkCtx,
 > = {
   params: RouteParams<TRoute>;
   query: RouteQuery<TRoute>;
   body: RouteRequest<TRoute>;
-  extensions: TExts;
+  extensions: TExtensions;
 } & TFrameworkCtx;
 
 export interface FinalizedRoute<
