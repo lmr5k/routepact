@@ -34,33 +34,3 @@ export function validateResponse(
   }
   return result;
 }
-
-export function createRouter<
-  TPact extends AnyPact,
-  TFrameworkContext extends object,
-  TNativeMiddleware,
->(pact: TPact) {
-  // biome-ignore lint/complexity/noBannedTypes: initial extensions are empty object
-  return new RouterBuilder<TPact, {}, TFrameworkContext, TNativeMiddleware>(
-    pact,
-  );
-}
-
-export function defineMiddleware<TFrameworkContext extends object = object>() {
-  function define<TAdds extends object>(
-    fn: (
-      ctx: SharedMiddlewareContext<TFrameworkContext>,
-    ) => TAdds | Promise<TAdds>,
-  ): typeof fn;
-  function define(
-    fn: (
-      ctx: SharedMiddlewareContext<TFrameworkContext>,
-    ) => void | Promise<void>,
-  ): typeof fn;
-  function define(
-    fn: (ctx: SharedMiddlewareContext<TFrameworkContext>) => unknown,
-  ) {
-    return fn;
-  }
-  return define;
-}
