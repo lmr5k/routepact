@@ -1,5 +1,6 @@
 import { definePact } from "@routepact/core";
 import { createRouter, defineMiddleware, toHonoRouter } from "@routepact/hono";
+import { compress } from "hono/compress";
 import { describe, expect, it } from "vitest";
 import z from "zod/v4";
 
@@ -263,12 +264,10 @@ describe("toHonoRouter - defineMiddleware", () => {
 
     const built = createRouter(GetUserPacts).routes({
       getById: (r) =>
-        r
-          .use(withUser)
-          .handler(({ extensions }) => ({
-            status: 200,
-            body: { name: extensions.userId },
-          })),
+        r.use(withUser).handler(({ extensions }) => ({
+          status: 200,
+          body: { name: extensions.userId },
+        })),
     });
 
     const res = await toHonoRouter(built).request("/users/1");
@@ -298,12 +297,10 @@ describe("toHonoRouter - defineMiddleware", () => {
 
     const built = createRouter(GetAndPatchUserPacts).routes({
       get: (r) =>
-        r
-          .use(withRole)
-          .handler(({ extensions }) => ({
-            status: 200,
-            body: { name: extensions.role },
-          })),
+        r.use(withRole).handler(({ extensions }) => ({
+          status: 200,
+          body: { name: extensions.role },
+        })),
       update: (r) =>
         r.use(withRole).handler(() => ({ status: 204, body: undefined })),
     });
@@ -320,12 +317,10 @@ describe("toHonoRouter - defineMiddleware", () => {
 
     const built = createRouter(GetUserPacts).routes({
       getById: (r) =>
-        r
-          .use(withHeader)
-          .handler(({ extensions }) => ({
-            status: 200,
-            body: { name: extensions.xCustom },
-          })),
+        r.use(withHeader).handler(({ extensions }) => ({
+          status: 200,
+          body: { name: extensions.xCustom },
+        })),
     });
 
     const res = await toHonoRouter(built).request("/users/1", {
@@ -333,6 +328,156 @@ describe("toHonoRouter - defineMiddleware", () => {
     });
     expect(res.status).toBe(200);
     expect(((await res.json()) as { name: string }).name).toBe("hello");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// useNative
+// ---------------------------------------------------------------------------
+
+describe("toHonoRouter - useNative", () => {
+  it("runs a native route-level middleware before the handler", async () => {
+    const calls: string[] = [];
+
+    const built = createRouter(GetUserPacts).routes({
+      getById: (r) =>
+        r
+          .useNative(async (_c, next) => {
+            calls.push("native");
+            await next();
+          })
+          .handler(() => {
+            calls.push("handler");
+            return { status: 200, body: { name: "user" } };
+          }),
+    });
+
+    await toHonoRouter(built).request("/users/1");
+    expect(calls).toEqual(["native", "handler"]);
+  });
+
+  it("runs a native router-level middleware for every route", async () => {
+    const calls: string[] = [];
+
+    const built = createRouter(GetUserPacts)
+      .useNative(async (_c, next) => {
+        calls.push("native-router");
+        await next();
+      })
+      .routes({
+        getById: (r) =>
+          r.handler(() => {
+            calls.push("handler");
+            return { status: 200, body: { name: "user" } };
+          }),
+      });
+
+    await toHonoRouter(built).request("/users/1");
+    expect(calls).toEqual(["native-router", "handler"]);
+  });
+
+  it("runs middlewares in order: router-level native then route-level native", async () => {
+    const calls: string[] = [];
+
+    const built = createRouter(GetUserPacts)
+      .useNative(async (_c, next) => {
+        calls.push("native-router");
+        await next();
+      })
+      .routes({
+        getById: (r) =>
+          r
+            .useNative(async (_c, next) => {
+              calls.push("native-route");
+              await next();
+            })
+            .handler(() => {
+              calls.push("handler");
+              return { status: 200, body: { name: "user" } };
+            }),
+      });
+
+    await toHonoRouter(built).request("/users/1");
+    expect(calls).toEqual(["native-router", "native-route", "handler"]);
+  });
+
+  it("runs internal and native middlewares in registration order", async () => {
+    const calls: string[] = [];
+
+    const built = createRouter(GetUserPacts).routes({
+      getById: (r) =>
+        r
+          .use(() => {
+            calls.push("internal-1");
+          })
+          .useNative(async (_c, next) => {
+            calls.push("native");
+            await next();
+          })
+          .use(() => {
+            calls.push("internal-2");
+          })
+          .handler(() => {
+            calls.push("handler");
+            return { status: 200, body: { name: "user" } };
+          }),
+    });
+
+    await toHonoRouter(built).request("/users/1");
+    expect(calls).toEqual(["internal-1", "native", "internal-2", "handler"]);
+  });
+
+  it("supports onion-style execution — code after next() runs after the handler", async () => {
+    const calls: string[] = [];
+
+    const built = createRouter(GetUserPacts).routes({
+      getById: (r) =>
+        r
+          .useNative(async (_c, next) => {
+            calls.push("before");
+            await next();
+            calls.push("after");
+          })
+          .handler(() => {
+            calls.push("handler");
+            return { status: 200, body: { name: "user" } };
+          }),
+    });
+
+    await toHonoRouter(built).request("/users/1");
+    expect(calls).toEqual(["before", "handler", "after"]);
+  });
+
+  it("supports nested onion-style execution across multiple native middlewares", async () => {
+    const calls: string[] = [];
+
+    const built = createRouter(GetUserPacts).routes({
+      getById: (r) =>
+        r
+          .useNative(async (_c, next) => {
+            calls.push("outer-before");
+            await next();
+            calls.push("outer-after");
+          })
+          .useNative(async (_c, next) => {
+            calls.push("inner-before");
+            await next();
+            calls.push("inner-after");
+          })
+          .handler(() => {
+            calls.push("handler");
+            return { status: 200, body: { name: "user" } };
+          }),
+    });
+
+    await toHonoRouter(built).request("/users/1");
+    expect(calls).toEqual([
+      "outer-before",
+      "inner-before",
+      "handler",
+      "inner-after",
+      "outer-after",
+    ]);
   });
 });
 

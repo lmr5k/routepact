@@ -37,22 +37,21 @@ export function validateResponse(
 
 export function createRouter<
   TPact extends AnyPact,
-  TFrameworkCtx extends object = object,
+  TFrameworkContext extends object,
+  TNativeMiddleware,
 >(pact: TPact) {
   // biome-ignore lint/complexity/noBannedTypes: initial extensions are empty object
-  return new RouterBuilder<TPact, {}, TFrameworkCtx>(pact);
+  return new RouterBuilder<TPact, {}, TFrameworkContext, TNativeMiddleware>(
+    pact,
+  );
 }
 
 export function defineMiddleware<TFrameworkCtx extends object = object>() {
   function define<TAdds extends object>(
-    fn: (
-      ctx: SharedMiddlewareContext<TFrameworkCtx>,
-    ) => TAdds | Promise<TAdds>,
+    fn: (ctx: SharedMiddlewareContext<TFrameworkCtx>) => TAdds | Promise<TAdds>,
   ): typeof fn;
   function define(
-    fn: (
-      ctx: SharedMiddlewareContext<TFrameworkCtx>,
-    ) => void | Promise<void>,
+    fn: (ctx: SharedMiddlewareContext<TFrameworkCtx>) => void | Promise<void>,
   ): typeof fn;
   function define(
     fn: (ctx: SharedMiddlewareContext<TFrameworkCtx>) => unknown,

@@ -383,6 +383,122 @@ describe("toExpressRouter - defineMiddleware", () => {
 });
 
 // ---------------------------------------------------------------------------
+// useNative
+// ---------------------------------------------------------------------------
+
+describe("toExpressRouter - useNative", () => {
+  it("runs a native route-level middleware before the handler", async () => {
+    const calls: string[] = [];
+
+    const built = createRouter(GetUserPacts).routes({
+      getById: (r) =>
+        r
+          .useNative((_req, _res, next) => {
+            calls.push("native");
+            next();
+          })
+          .handler(() => {
+            calls.push("handler");
+            return { status: 200, body: { name: "user" } };
+          }),
+    });
+
+    await supertest(makeApp(toExpressRouter(built))).get("/users/1");
+    expect(calls).toEqual(["native", "handler"]);
+  });
+
+  it("runs a native router-level middleware for every route", async () => {
+    const calls: string[] = [];
+
+    const built = createRouter(GetUserPacts)
+      .useNative((_req, _res, next) => {
+        calls.push("native-router");
+        next();
+      })
+      .routes({
+        getById: (r) =>
+          r.handler(() => {
+            calls.push("handler");
+            return { status: 200, body: { name: "user" } };
+          }),
+      });
+
+    await supertest(makeApp(toExpressRouter(built))).get("/users/1");
+    expect(calls).toEqual(["native-router", "handler"]);
+  });
+
+  it("runs middlewares in order: router-level native then route-level native", async () => {
+    const calls: string[] = [];
+
+    const built = createRouter(GetUserPacts)
+      .useNative((_req, _res, next) => {
+        calls.push("native-router");
+        next();
+      })
+      .routes({
+        getById: (r) =>
+          r
+            .useNative((_req, _res, next) => {
+              calls.push("native-route");
+              next();
+            })
+            .handler(() => {
+              calls.push("handler");
+              return { status: 200, body: { name: "user" } };
+            }),
+      });
+
+    await supertest(makeApp(toExpressRouter(built))).get("/users/1");
+    expect(calls).toEqual(["native-router", "native-route", "handler"]);
+  });
+
+  it("runs internal and native middlewares in registration order", async () => {
+    const calls: string[] = [];
+
+    const built = createRouter(GetUserPacts).routes({
+      getById: (r) =>
+        r
+          .use(() => {
+            calls.push("internal-1");
+          })
+          .useNative((_req, _res, next) => {
+            calls.push("native");
+            next();
+          })
+          .use(() => {
+            calls.push("internal-2");
+          })
+          .handler(() => {
+            calls.push("handler");
+            return { status: 200, body: { name: "user" } };
+          }),
+    });
+
+    await supertest(makeApp(toExpressRouter(built))).get("/users/1");
+    expect(calls).toEqual(["internal-1", "native", "internal-2", "handler"]);
+  });
+
+  it("allows native middleware to modify the request before the handler", async () => {
+    const built = createRouter(GetUserPacts).routes({
+      getById: (r) =>
+        r
+          .useNative((req, _res, next) => {
+            req.headers["x-injected"] = "injected-value";
+            next();
+          })
+          .handler(({ req }) => ({
+            status: 200,
+            body: { name: req.headers["x-injected"] as string },
+          })),
+    });
+
+    const res = await supertest(makeApp(toExpressRouter(built))).get("/users/1");
+    expect(res.status).toBe(200);
+    expect(res.body.name).toBe("injected-value");
+  });
+});
+
+// ---------------------------------------------------------------------------
 // Duplicate route detection
 // ---------------------------------------------------------------------------
 

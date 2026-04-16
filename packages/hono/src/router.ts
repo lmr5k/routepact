@@ -44,7 +44,7 @@ function registerHttpMethod(
 }
 
 export function toHonoRouter(
-  built: BuiltRouter<HonoFrameworkContext>,
+  built: BuiltRouter<HonoFrameworkContext, MiddlewareHandler>,
   options: RouterOptions = {},
 ): Hono {
   const { logger = console } = options;
@@ -53,7 +53,7 @@ export function toHonoRouter(
 
   try {
     for (const [key, route] of Object.entries(built.pact)) {
-      const rawHandler = built._handlers[key];
+      const rawHandler = built.handlers[key];
       if (!rawHandler) {
         throw new Error(`Missing handler for route "${key}"`);
       }
@@ -76,7 +76,7 @@ export function toHonoRouter(
       }
 
       const routeMiddlewares = [
-        ...built._middlewares,
+        ...built.middlewares,
         ...rawHandler._middlewares,
       ];
       const handlerFn = rawHandler._handler;
@@ -101,28 +101,34 @@ export function toHonoRouter(
         };
 
         const honoMiddlewares = routeMiddlewares.map(
-          (middleware): MiddlewareHandler =>
-            async (c, next) => {
-              const extensions =
-                (c.get(ROUTEPACT_EXTENSIONS) as Record<string, unknown>) ?? {};
-              const params = c.req.param();
-              const query =
-                (c.get(ROUTEPACT_QUERY) as Record<string, unknown>) ??
-                c.req.query();
-              const body = c.get(ROUTEPACT_BODY);
-              const result = await middleware({
-                extensions,
-                params,
-                query,
-                body,
-                c,
-                // biome-ignore lint/suspicious/noExplicitAny: route type is erased in FinalizedRoute
-              } as any);
-              if (result != null) {
-                c.set(ROUTEPACT_EXTENSIONS, { ...extensions, ...result });
-              }
-              await next();
-            },
+          (middleware): MiddlewareHandler => {
+            if (middleware.type === "native") {
+              return middleware.fn;
+            } else {
+              return async (c, next) => {
+                const extensions =
+                  (c.get(ROUTEPACT_EXTENSIONS) as Record<string, unknown>) ??
+                  {};
+                const params = c.req.param();
+                const query =
+                  (c.get(ROUTEPACT_QUERY) as Record<string, unknown>) ??
+                  c.req.query();
+                const body = c.get(ROUTEPACT_BODY);
+                const result = await middleware.fn({
+                  extensions,
+                  params,
+                  query,
+                  body,
+                  c,
+                  // biome-ignore lint/suspicious/noExplicitAny: route type is erased in FinalizedRoute
+                } as any);
+                if (result != null) {
+                  c.set(ROUTEPACT_EXTENSIONS, { ...extensions, ...result });
+                }
+                await next();
+              };
+            }
+          },
         );
 
         registerHttpMethod(

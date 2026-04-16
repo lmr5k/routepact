@@ -50,13 +50,30 @@ export type MiddlewareContext<
   body: RouteRequest<TRoute>;
 } & TFrameworkContext;
 
-export type MiddlewareHandler<
+export type InternalMiddlewareHandler<
+  TFrameworkCtx,
   TExtension extends Record<string, unknown>,
-  TFrameworkContext,
   TRoute extends AnyPactRoute = AnyPactRoute,
-> = (
-  ctx: MiddlewareContext<TFrameworkContext, TExtension, TRoute>,
-) => object | Promise<object> | void | Promise<void>;
+> = {
+  type: "internal";
+  fn: (
+    ctx: MiddlewareContext<TFrameworkCtx, TExtension, TRoute>,
+  ) => object | Promise<object> | void | Promise<void>;
+};
+
+export type NativeMiddlewareHandler<TNativeMiddleware> = {
+  type: "native";
+  fn: TNativeMiddleware;
+};
+
+export type AnyMiddlewareHandler<
+  TFrameworkContext extends object,
+  TNativeMiddleware,
+  TExtension extends Record<string, unknown>,
+  TRoute extends AnyPactRoute = AnyPactRoute,
+> =
+  | InternalMiddlewareHandler<TFrameworkContext, TExtension, TRoute>
+  | NativeMiddlewareHandler<TNativeMiddleware>;
 
 export type HandlerContext<
   TRoute extends AnyPactRoute,
@@ -70,22 +87,35 @@ export type HandlerContext<
 } & TFrameworkCtx;
 
 export interface FinalizedRoute<
-  TFrameworkContext,
-  TExtension extends Record<string, unknown> = Record<string, unknown>,
+  TFrameworkContext extends object,
+  TNativeMiddleware,
+  TExtension extends Record<string, unknown>,
 > {
-  _middlewares: MiddlewareHandler<TExtension, TFrameworkContext>[];
+  _middlewares: AnyMiddlewareHandler<
+    TFrameworkContext,
+    TNativeMiddleware,
+    TExtension
+  >[];
   _handler: (
     ctx: HandlerContext<AnyPactRoute, TExtension, TFrameworkContext>,
   ) => unknown;
 }
 
 export interface BuiltRouter<
-  TFrameworkContext,
+  TFrameworkContext extends object,
+  TNativeMiddleware,
   TExtension extends Record<string, unknown> = Record<string, unknown>,
 > {
   pact: AnyPact;
-  _middlewares: MiddlewareHandler<TExtension, TFrameworkContext>[];
-  _handlers: Record<string, FinalizedRoute<TFrameworkContext, TExtension>>;
+  middlewares: AnyMiddlewareHandler<
+    TFrameworkContext,
+    TNativeMiddleware,
+    TExtension
+  >[];
+  handlers: Record<
+    string,
+    FinalizedRoute<TFrameworkContext, TNativeMiddleware, TExtension>
+  >;
 }
 
 // --- Path parameter extraction ------------------------------------------------------

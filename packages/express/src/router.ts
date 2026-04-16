@@ -7,7 +7,7 @@ import {
   validateRequest,
   validateResponse,
 } from "@routepact/core";
-import express, { type Router } from "express";
+import express, { type RequestHandler, type Router } from "express";
 import type {
   ExpressFrameworkContext,
   RoutePactRequest,
@@ -42,7 +42,7 @@ function registerHttpMethod(
 }
 
 export function toExpressRouter(
-  built: BuiltRouter<ExpressFrameworkContext>,
+  built: BuiltRouter<ExpressFrameworkContext, RequestHandler>,
   options: RouterOptions = {},
 ): express.Router {
   const { logger = console } = options;
@@ -51,7 +51,7 @@ export function toExpressRouter(
 
   try {
     for (const [key, route] of Object.entries(built.pact)) {
-      const rawHandler = built._handlers[key];
+      const rawHandler = built.handlers[key];
       if (!rawHandler) {
         throw new Error(`Missing handler for route "${key}"`);
       }
@@ -74,7 +74,7 @@ export function toExpressRouter(
       }
 
       const routeMiddlewares = [
-        ...built._middlewares,
+        ...built.middlewares,
         ...rawHandler._middlewares,
       ];
       const handlerFn = rawHandler._handler;
@@ -101,9 +101,11 @@ export function toExpressRouter(
           }
         };
 
-        const expressMiddlewares = routeMiddlewares.map(
-          (middleware) =>
-            async (
+        const expressMiddlewares = routeMiddlewares.map((middleware) => {
+          if (middleware.type === "native") {
+            return middleware.fn;
+          } else {
+            return async (
               req: RoutePactRequest,
               res: express.Response,
               next: express.NextFunction,
@@ -116,9 +118,11 @@ export function toExpressRouter(
                       !Array.isArray(entry[1]),
                   ),
                 );
+
                 const query = req._routepact?.query ?? req.query;
                 const body = req._routepact?.body ?? req.body;
-                const result = await middleware({
+
+                const result = await middleware.fn({
                   extensions,
                   params,
                   query,
@@ -128,6 +132,7 @@ export function toExpressRouter(
                   next,
                   // biome-ignore lint/suspicious/noExplicitAny: route type is erased in FinalizedRoute
                 } as any);
+
                 if (result != null) {
                   req._routepact = {
                     ...req._routepact,
@@ -138,8 +143,9 @@ export function toExpressRouter(
               } catch (err) {
                 next(err);
               }
-            },
-        );
+            };
+          }
+        });
 
         registerHttpMethod(
           router,
