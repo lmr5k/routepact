@@ -14,7 +14,7 @@
     "patch:hono": "npm -w @routepact/hono version patch",
     "patch:client": "npm -w @routepact/client version patch",
     "patch:all": "npm run patch:core && npm run patch:client && npm run patch:express && npm run patch:hono",
-    "publish:all": "npm -w @routepact/core run build && npm -w @routepact/core publish && npm -w @routepact/express run build && npm -w @routepact/express publish npm -w @routepact/hono run build && npm -w @routepact/hono publish && npm -w @routepact/client run build && npm -w @routepact/client publish"
+    "publish:all": "npm -w @routepact/core run build && npm -w @routepact/core publish && npm -w @routepact/express run build && npm -w @routepact/express publish && npm -w @routepact/hono run build && npm -w @routepact/hono publish && npm -w @routepact/client run build && npm -w @routepact/client publish"
   },
   "devDependencies": {
     "@biomejs/biome": "2.4.7",
