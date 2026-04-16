@@ -3,7 +3,6 @@ import {
   exhaustiveGuard,
   type HttpMethod,
   isFinalizedRoute,
-  ResponseValidationError,
   validateRequest,
   validateResponse,
 } from "@routepact/core";
@@ -161,11 +160,11 @@ export function toHonoRouter(
             };
 
             if (route.response && responseBody !== undefined) {
-              const validation = validateResponse(route.response, responseBody);
-              if ("issues" in validation) {
-                throw new ResponseValidationError(validation.issues);
-              }
-              return c.json(validation.value, status as ContentfulStatusCode);
+              const value = await validateResponse(
+                route.response,
+                responseBody,
+              );
+              return c.json(value, status as ContentfulStatusCode);
             }
 
             if (responseBody !== undefined) {

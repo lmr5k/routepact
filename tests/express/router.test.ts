@@ -52,6 +52,30 @@ const DupPacts = definePact({
   },
 });
 
+// Pact with an async Standard Schema — tests that validateResponse supports async schemas
+const asyncResponseSchema = {
+  "~standard": {
+    version: 1 as const,
+    vendor: "test",
+    validate: async (value: unknown) => {
+      const obj = value as Record<string, unknown>;
+      if (typeof obj.name === "string") {
+        return { value: obj };
+      }
+      return { issues: [{ message: "name must be a string" }] };
+    },
+  },
+};
+
+// biome-ignore lint/suspicious/noExplicitAny: custom async schema for testing purposes
+const AsyncResponsePacts = definePact({
+  getById: {
+    path: "/users/:id",
+    method: "get",
+    response: asyncResponseSchema as any,
+  },
+});
+
 // Same path, different methods — verifies no false-positive duplicate detection
 const GetAndPatchUserPacts = definePact({
   get: {
@@ -77,12 +101,12 @@ function makeApp(router: express.Router, errorHandler = false) {
   if (errorHandler) {
     app.use(
       (
-        err: Error,
+        err: Error & { status?: number },
         _req: express.Request,
         res: express.Response,
         _next: express.NextFunction,
       ) => {
-        res.status(400).json({ error: err.message });
+        res.status(err.status ?? 400).json({ error: err.message });
       },
     );
   }
@@ -204,6 +228,18 @@ describe("toExpressRouter - HTTP requests", () => {
       .post("/users")
       .send({ name: "test" });
 
+    expect(res.status).toBe(204);
+  });
+
+  it("responds 204 when handler returns undefined", async () => {
+    const built = createRouter(GetUserPacts).routes({
+      // biome-ignore lint/suspicious/noExplicitAny: testing undefined return at runtime
+      getById: (route) => route.handler(() => undefined as any),
+    });
+
+    const res = await supertest(makeApp(toExpressRouter(built))).get(
+      "/users/1",
+    );
     expect(res.status).toBe(204);
   });
 
@@ -641,5 +677,50 @@ describe("toExpressRouter - duplicate route detection", () => {
     });
 
     expect(() => toExpressRouter(built)).not.toThrow();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Response validation
+// ---------------------------------------------------------------------------
+
+describe("toExpressRouter - response validation", () => {
+  it("responds 500 when response body fails schema validation", async () => {
+    const built = createRouter(GetUserPacts).routes({
+      getById: (route) =>
+        // biome-ignore lint/suspicious/noExplicitAny: intentionally wrong type to trigger validation failure
+        route.handler(() => ({ status: 200, body: { name: 123 } as any })),
+    });
+
+    const res = await supertest(makeApp(toExpressRouter(built), true)).get(
+      "/users/1",
+    );
+    expect(res.status).toBe(500);
+  });
+
+  it("supports async response schema validation", async () => {
+    const built = createRouter(AsyncResponsePacts).routes({
+      getById: (route) =>
+        route.handler(() => ({ status: 200, body: { name: "alice" } })),
+    });
+
+    const res = await supertest(makeApp(toExpressRouter(built))).get(
+      "/users/1",
+    );
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ name: "alice" });
+  });
+
+  it("responds 500 when async response schema validation fails", async () => {
+    const built = createRouter(AsyncResponsePacts).routes({
+      getById: (route) =>
+        // biome-ignore lint/suspicious/noExplicitAny: intentionally wrong type to trigger validation failure
+        route.handler(() => ({ status: 200, body: { name: 123 } as any })),
+    });
+
+    const res = await supertest(makeApp(toExpressRouter(built), true)).get(
+      "/users/1",
+    );
+    expect(res.status).toBe(500);
   });
 });

@@ -3,7 +3,6 @@ import {
   exhaustiveGuard,
   type HttpMethod,
   isFinalizedRoute,
-  ResponseValidationError,
   validateRequest,
   validateResponse,
 } from "@routepact/core";
@@ -174,6 +173,7 @@ export function toExpressRouter(
               } as any);
 
               if (handlerResult === undefined) {
+                res.status(204).send();
                 return;
               }
 
@@ -183,14 +183,11 @@ export function toExpressRouter(
               };
 
               if (route.response && responseBody !== undefined) {
-                const validation = validateResponse(
+                const value = await validateResponse(
                   route.response,
                   responseBody,
                 );
-                if ("issues" in validation) {
-                  return next(new ResponseValidationError(validation.issues));
-                }
-                res.status(status).json(validation.value);
+                res.status(status).json(value);
               } else if (responseBody !== undefined) {
                 res.status(status).json(responseBody);
               } else {

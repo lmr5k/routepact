@@ -47,6 +47,30 @@ const DupPacts = definePact({
   },
 });
 
+// Pact with an async Standard Schema — tests that validateResponse supports async schemas
+const asyncResponseSchema = {
+  "~standard": {
+    version: 1 as const,
+    vendor: "test",
+    validate: async (value: unknown) => {
+      const obj = value as Record<string, unknown>;
+      if (typeof obj.name === "string") {
+        return { value: obj };
+      }
+      return { issues: [{ message: "name must be a string" }] };
+    },
+  },
+};
+
+// biome-ignore lint/suspicious/noExplicitAny: custom async schema for testing purposes
+const AsyncResponsePacts = definePact({
+  getById: {
+    path: "/users/:id",
+    method: "get",
+    response: asyncResponseSchema as any,
+  },
+});
+
 // Same path, different methods — verifies no false-positive duplicate detection
 const GetAndPatchUserPacts = definePact({
   get: {
@@ -171,6 +195,16 @@ describe("toHonoRouter - HTTP requests", () => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name: "test" }),
     });
+    expect(res.status).toBe(204);
+  });
+
+  it("responds 204 when handler returns undefined", async () => {
+    const built = createRouter(GetUserPacts).routes({
+      // biome-ignore lint/suspicious/noExplicitAny: testing undefined return at runtime
+      getById: (route) => route.handler(() => undefined as any),
+    });
+
+    const res = await toHonoRouter(built).request("/users/1");
     expect(res.status).toBe(204);
   });
 
@@ -648,5 +682,56 @@ describe("toHonoRouter - duplicate route detection", () => {
     });
 
     expect(() => toHonoRouter(built)).not.toThrow();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Response validation
+// ---------------------------------------------------------------------------
+
+describe("toHonoRouter - response validation", () => {
+  it("responds 500 when response body fails schema validation", async () => {
+    const built = createRouter(GetUserPacts).routes({
+      getById: (route) =>
+        // biome-ignore lint/suspicious/noExplicitAny: intentionally wrong type to trigger validation failure
+        route.handler(() => ({ status: 200, body: { name: 123 } as any })),
+    });
+
+    const app = toHonoRouter(built);
+    app.onError((err, c) => {
+      const status = (err as Error & { status?: number }).status ?? 500;
+      return c.json({ error: err.message }, status as any);
+    });
+
+    const res = await app.request("/users/1");
+    expect(res.status).toBe(500);
+  });
+
+  it("supports async response schema validation", async () => {
+    const built = createRouter(AsyncResponsePacts).routes({
+      getById: (route) =>
+        route.handler(() => ({ status: 200, body: { name: "alice" } })),
+    });
+
+    const res = await toHonoRouter(built).request("/users/1");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ name: "alice" });
+  });
+
+  it("responds 500 when async response schema validation fails", async () => {
+    const built = createRouter(AsyncResponsePacts).routes({
+      getById: (route) =>
+        // biome-ignore lint/suspicious/noExplicitAny: intentionally wrong type to trigger validation failure
+        route.handler(() => ({ status: 200, body: { name: 123 } as any })),
+    });
+
+    const app = toHonoRouter(built);
+    app.onError((err, c) => {
+      const status = (err as Error & { status?: number }).status ?? 500;
+      return c.json({ error: err.message }, status as any);
+    });
+
+    const res = await app.request("/users/1");
+    expect(res.status).toBe(500);
   });
 });

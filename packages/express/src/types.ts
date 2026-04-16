@@ -1,3 +1,4 @@
+import type { AnyPactRoute, HandlerContext } from "@routepact/core";
 import type { NextFunction, Request, Response } from "express";
 
 // --- Express-specific request/response types -------------------------------------------
@@ -29,3 +30,8 @@ export type ExpressFrameworkContext = {
   res: Response;
   next: NextFunction;
 };
+
+export type ExpressHandlerContext<
+  TRoute extends AnyPactRoute,
+  TExtensions extends Record<string, unknown> = Record<never, never>,
+> = HandlerContext<TRoute, TExtensions, ExpressFrameworkContext>;

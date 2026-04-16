@@ -198,6 +198,45 @@ createRouter(PostPacts)
 
 ---
 
+## Controller pattern
+
+`ExpressHandlerContext` is a convenience type that combines the route's inferred types with the Express framework context. Use it to type handler methods defined outside the inline builder chain — e.g. in a controller class.
+
+```ts
+import { createRouter, toExpressRouter, ExpressHandlerContext } from "@routepact/express";
+
+type AuthExtensions = { userId: string };
+
+class PostController {
+  getById(ctx: ExpressHandlerContext<typeof PostPacts["getById"], AuthExtensions>) {
+    return { status: 200, body: { id: ctx.params.id, title: "Hello" } };
+  }
+}
+
+const controller = new PostController();
+
+const built = createRouter(PostPacts)
+  .use(({ req }): AuthExtensions => ({ userId: req.headers["x-user-id"] as string }))
+  .routes({
+    getById: (route) => route.handler(controller.getById.bind(controller)),
+    // ...
+  });
+```
+
+> **Note:** When passing a class method as a handler, `this` must be bound explicitly — otherwise it will be `undefined` at call time. Use `.bind(controller)` or wrap it in an arrow function:
+>
+> ```ts
+> // bind
+> route.handler(controller.getById.bind(controller))
+> // arrow wrapper
+> route.handler((ctx) => controller.getById(ctx))
+> ```
+```
+
+The second type parameter (`TExtensions`) defaults to `Record<never, never>` and can be omitted when no middleware adds extensions.
+
+---
+
 ## Validation
 
 Request and response validation is applied automatically when a pact has the corresponding schemas.
@@ -246,5 +285,6 @@ app.use((error, req, res, next) => {
 | `RequestValidationError`     | Thrown on invalid request body or query (400)                                      |
 | `ResponseValidationError`    | Thrown on invalid response body (500)                                              |
 | `ExpressFrameworkContext`    | `{ req: RoutePactRequest, res: Response, next: NextFunction }`                     |
+| `ExpressHandlerContext<TRoute, TExtensions>` | Handler context type for a given pact route and middleware extensions — use to type controller methods |
 | `RoutePactRequest`           | Express `Request` extended with the `_routepact` internal namespace                |
 | `RoutePactRequestHandler`    | Express request handler typed to use `RoutePactRequest`                            |
