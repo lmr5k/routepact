@@ -43,8 +43,8 @@ const postPact = definePact({
 describe("handler context - body", () => {
   it("infers body from request schema", () => {
     createRouter(postPact).routes({
-      create: (r) =>
-        r.handler((ctx) => {
+      create: (route) =>
+        route.handler((ctx) => {
           expectTypeOf(ctx.body).toEqualTypeOf<{ name: string }>();
           return { status: 201, body: { id: "1", name: ctx.body.name } };
         }),
@@ -53,8 +53,8 @@ describe("handler context - body", () => {
 
   it("body is never when no request schema", () => {
     createRouter(getPact).routes({
-      get: (r) =>
-        r.handler((ctx) => {
+      get: (route) =>
+        route.handler((ctx) => {
           expectTypeOf(ctx.body).toBeNever();
           return { status: 200, body: { id: "1", name: "Alice" } };
         }),
@@ -65,8 +65,8 @@ describe("handler context - body", () => {
 describe("handler context - params", () => {
   it("infers params from path", () => {
     createRouter(getWithParamsPact).routes({
-      getById: (r) =>
-        r.handler((ctx) => {
+      getById: (route) =>
+        route.handler((ctx) => {
           expectTypeOf(ctx.params).toEqualTypeOf<{ id: string }>();
           return { status: 200, body: { id: ctx.params.id, name: "Alice" } };
         }),
@@ -75,8 +75,8 @@ describe("handler context - params", () => {
 
   it("params is never when no path params", () => {
     createRouter(getPact).routes({
-      get: (r) =>
-        r.handler((ctx) => {
+      get: (route) =>
+        route.handler((ctx) => {
           expectTypeOf(ctx.params).toBeNever();
           return { status: 200, body: { id: "1", name: "Alice" } };
         }),
@@ -87,8 +87,8 @@ describe("handler context - params", () => {
 describe("handler context - query", () => {
   it("infers query from schema", () => {
     createRouter(postPact).routes({
-      create: (r) =>
-        r.handler((ctx) => {
+      create: (route) =>
+        route.handler((ctx) => {
           expectTypeOf(ctx.query).toEqualTypeOf<{ dry?: string }>();
           return { status: 201, body: { id: "1", name: ctx.body.name } };
         }),
@@ -97,8 +97,8 @@ describe("handler context - query", () => {
 
   it("query is never when no query schema", () => {
     createRouter(getPact).routes({
-      get: (r) =>
-        r.handler((ctx) => {
+      get: (route) =>
+        route.handler((ctx) => {
           expectTypeOf(ctx.query).toBeNever();
           return { status: 200, body: { id: "1", name: "Alice" } };
         }),
@@ -109,8 +109,8 @@ describe("handler context - query", () => {
 describe("handler context - framework context", () => {
   it("exposes raw Express req as Request", () => {
     createRouter(getPact).routes({
-      get: (r) =>
-        r.handler((ctx) => {
+      get: (route) =>
+        route.handler((ctx) => {
           expectTypeOf(ctx.req).toExtend<Request>();
           return { status: 200, body: { id: "1", name: "Alice" } };
         }),
@@ -119,8 +119,8 @@ describe("handler context - framework context", () => {
 
   it("exposes next as NextFunction", () => {
     createRouter(getPact).routes({
-      get: (r) =>
-        r.handler((ctx) => {
+      get: (route) =>
+        route.handler((ctx) => {
           expectTypeOf(ctx.next).toExtend<NextFunction>();
           return { status: 200, body: { id: "1", name: "Alice" } };
         }),
@@ -129,8 +129,8 @@ describe("handler context - framework context", () => {
 
   it("exposes res as Response", () => {
     createRouter(getPact).routes({
-      get: (r) =>
-        r.handler((ctx) => {
+      get: (route) =>
+        route.handler((ctx) => {
           expectTypeOf(ctx.res).toExtend<Response>();
           return { status: 200, body: { id: "1", name: "Alice" } };
         }),
@@ -145,8 +145,8 @@ describe("handler context - framework context", () => {
 describe("handler context - middleware extensions", () => {
   it("exposes route-level middleware additions in extensions", () => {
     createRouter(getPact).routes({
-      get: (r) =>
-        r
+      get: (route) =>
+        route
           .use(async () => ({ user: { id: "u1", role: "admin" } }))
           .handler((ctx) => {
             expectTypeOf(ctx.extensions).toEqualTypeOf<{
@@ -159,8 +159,8 @@ describe("handler context - middleware extensions", () => {
 
   it("merges additions from multiple route-level middlewares", () => {
     createRouter(getPact).routes({
-      get: (r) =>
-        r
+      get: (route) =>
+        route
           .use(async () => ({ userId: "u1" }))
           .use(async () => ({ tenantId: 42 }))
           .handler((ctx) => {
