@@ -10,7 +10,7 @@ import {
 import { Hono, type MiddlewareHandler } from "hono";
 import { every } from "hono/combine";
 import type { ContentfulStatusCode, StatusCode } from "hono/utils/http-status";
-import type { HonoFrameworkContext, RouterOptions } from "./types.js";
+import type { HonoFrameworkContext } from "./types.js";
 
 const ROUTEPACT_QUERY = "routepact_query";
 const ROUTEPACT_BODY = "routepact_body";
@@ -45,9 +45,7 @@ function registerHttpMethod(
 
 export function toHonoRouter(
   built: BuiltRouter<HonoFrameworkContext, MiddlewareHandler>,
-  options: RouterOptions = {},
 ): Hono {
-  const { logger = console } = options;
   const app = new Hono();
   const registeredRoutes = new Set<string>();
 
@@ -186,9 +184,6 @@ export function toHonoRouter(
 
     return app;
   } catch (error) {
-    logger.error(
-      `Failed to setup API routes: ${error instanceof Error ? error.message : String(error)}`,
-    );
     throw new Error("API Router Setup Failed", { cause: error });
   }
 }

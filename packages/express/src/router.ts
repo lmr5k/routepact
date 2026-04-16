@@ -8,11 +8,7 @@ import {
   validateResponse,
 } from "@routepact/core";
 import express, { type RequestHandler, type Router } from "express";
-import type {
-  ExpressFrameworkContext,
-  RoutePactRequest,
-  RouterOptions,
-} from "./types.js";
+import type { ExpressFrameworkContext, RoutePactRequest } from "./types.js";
 
 function registerHttpMethod(
   router: Router,
@@ -43,9 +39,7 @@ function registerHttpMethod(
 
 export function toExpressRouter(
   built: BuiltRouter<ExpressFrameworkContext, RequestHandler>,
-  options: RouterOptions = {},
 ): express.Router {
-  const { logger = console } = options;
   const router = express.Router();
   const registeredRoutes = new Set<string>();
 
@@ -216,9 +210,6 @@ export function toExpressRouter(
 
     return router;
   } catch (error) {
-    logger.error(
-      `Failed to setup API routes: ${error instanceof Error ? error.message : String(error)}`,
-    );
     throw new Error("API Router Setup Failed", { cause: error });
   }
 }

@@ -29,9 +29,3 @@ export type ExpressFrameworkContext = {
   res: Response;
   next: NextFunction;
 };
-
-export type Logger = Pick<Console, "error">;
-
-export interface RouterOptions {
-  logger?: Logger;
-}
