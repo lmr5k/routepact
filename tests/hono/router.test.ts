@@ -260,6 +260,80 @@ describe("toHonoRouter - HTTP requests", () => {
     await toHonoRouter(built).request("/users/1");
     expect(calls).toEqual(["router", "route", "handler"]);
   });
+
+  it("exposes extensions from router-level middleware to the handler", async () => {
+    const built = createRouter(GetUserPacts)
+      .use(() => ({ role: "admin" }))
+      .routes({
+        getById: (route) =>
+          route.handler(({ extensions }) => ({
+            status: 200,
+            body: { name: extensions.role },
+          })),
+      });
+
+    const res = await toHonoRouter(built).request("/users/1");
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { name: string }).name).toBe("admin");
+  });
+
+  it("merges extensions from router-level and route-level middleware in the handler", async () => {
+    const built = createRouter(GetUserPacts)
+      .use(() => ({ role: "admin" }))
+      .routes({
+        getById: (route) =>
+          route
+            .use(() => ({ userId: "u99" }))
+            .handler(({ extensions }) => ({
+              status: 200,
+              body: { name: `${extensions.role}:${extensions.userId}` },
+            })),
+      });
+
+    const res = await toHonoRouter(built).request("/users/1");
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { name: string }).name).toBe("admin:u99");
+  });
+
+  it("makes router-level middleware extensions available to route-level middleware", async () => {
+    const built = createRouter(GetUserPacts)
+      .use(() => ({ role: "admin" }))
+      .routes({
+        getById: (route) =>
+          route
+            .use(({ extensions }) => ({ combined: `${extensions.role}-checked` }))
+            .handler(({ extensions }) => ({
+              status: 200,
+              body: { name: extensions.combined },
+            })),
+      });
+
+    const res = await toHonoRouter(built).request("/users/1");
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { name: string }).name).toBe("admin-checked");
+  });
+
+  it("runs multiple router-level middlewares in registration order", async () => {
+    const calls: string[] = [];
+
+    const built = createRouter(GetUserPacts)
+      .use(() => {
+        calls.push("router-1");
+      })
+      .use(() => {
+        calls.push("router-2");
+      })
+      .routes({
+        getById: (route) =>
+          route.handler(() => {
+            calls.push("handler");
+            return { status: 200, body: { name: "user" } };
+          }),
+      });
+
+    await toHonoRouter(built).request("/users/1");
+    expect(calls).toEqual(["router-1", "router-2", "handler"]);
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -298,6 +372,24 @@ describe("toHonoRouter - defineMiddleware", () => {
 
     await toHonoRouter(built).request("/users/1");
     expect(calls).toEqual(["middleware"]);
+  });
+
+  it("exposes extensions to the handler when used at router level", async () => {
+    const withRole = defineMiddleware(() => ({ role: "admin" }));
+
+    const built = createRouter(GetUserPacts)
+      .use(withRole)
+      .routes({
+        getById: (route) =>
+          route.handler(({ extensions }) => ({
+            status: 200,
+            body: { name: extensions.role },
+          })),
+      });
+
+    const res = await toHonoRouter(built).request("/users/1");
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { name: string }).name).toBe("admin");
   });
 
   it("can be shared across multiple routes", async () => {
@@ -433,6 +525,50 @@ describe("toHonoRouter - useNative", () => {
 
     await toHonoRouter(built).request("/users/1");
     expect(calls).toEqual(["internal-1", "native", "internal-2", "handler"]);
+  });
+
+  it("runs router-level native middleware before route-level internal middleware", async () => {
+    const calls: string[] = [];
+
+    const built = createRouter(GetUserPacts)
+      .useNative(async (_c, next) => {
+        calls.push("native-router");
+        await next();
+      })
+      .routes({
+        getById: (route) =>
+          route
+            .use(() => {
+              calls.push("internal-route");
+            })
+            .handler(() => {
+              calls.push("handler");
+              return { status: 200, body: { name: "user" } };
+            }),
+      });
+
+    await toHonoRouter(built).request("/users/1");
+    expect(calls).toEqual(["native-router", "internal-route", "handler"]);
+  });
+
+  it("allows native middleware to modify the Hono context before the handler", async () => {
+    const built = createRouter(GetUserPacts).routes({
+      getById: (route) =>
+        route
+          .useNative(async (c, next) => {
+            c.req.raw.headers.get("x-injected"); // read-only; set via custom var instead
+            c.set("injected" as never, "injected-value");
+            await next();
+          })
+          .handler(({ c }) => ({
+            status: 200,
+            body: { name: c.get("injected" as never) as string },
+          })),
+    });
+
+    const res = await toHonoRouter(built).request("/users/1");
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { name: string }).name).toBe("injected-value");
   });
 
   it("supports onion-style execution — code after next() runs after the handler", async () => {

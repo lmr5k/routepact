@@ -123,9 +123,9 @@ try {
   const post = await request(PostPacts.getById, {
     params: { id: "abc" },
   });
-} catch (err) {
-  if (err instanceof ClientValidationError) {
-    console.error(err.cause); // Standard Schema issues array
+} catch (error) {
+  if (error instanceof ClientValidationError) {
+    console.error(error.cause); // Standard Schema issues array
   }
 }
 ```

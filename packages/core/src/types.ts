@@ -104,7 +104,7 @@ export interface FinalizedRoute<
 export interface BuiltRouter<
   TFrameworkContext extends object,
   TNativeMiddleware,
-  TExtension extends Record<string, unknown> = Record<string, unknown>,
+  TExtension extends Record<string, unknown>,
 > {
   pact: AnyPact;
   middlewares: AnyMiddlewareHandler<

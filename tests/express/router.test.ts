@@ -301,6 +301,80 @@ describe("toExpressRouter - HTTP requests", () => {
     await supertest(makeApp(toExpressRouter(built))).get("/users/1");
     expect(calls).toEqual(["router", "route", "handler"]);
   });
+
+  it("exposes extensions from router-level middleware to the handler", async () => {
+    const built = createRouter(GetUserPacts)
+      .use(() => ({ role: "admin" }))
+      .routes({
+        getById: (route) =>
+          route.handler(({ extensions }) => ({
+            status: 200,
+            body: { name: extensions.role },
+          })),
+      });
+
+    const res = await supertest(makeApp(toExpressRouter(built))).get("/users/1");
+    expect(res.status).toBe(200);
+    expect(res.body.name).toBe("admin");
+  });
+
+  it("merges extensions from router-level and route-level middleware in the handler", async () => {
+    const built = createRouter(GetUserPacts)
+      .use(() => ({ role: "admin" }))
+      .routes({
+        getById: (route) =>
+          route
+            .use(() => ({ userId: "u99" }))
+            .handler(({ extensions }) => ({
+              status: 200,
+              body: { name: `${extensions.role}:${extensions.userId}` },
+            })),
+      });
+
+    const res = await supertest(makeApp(toExpressRouter(built))).get("/users/1");
+    expect(res.status).toBe(200);
+    expect(res.body.name).toBe("admin:u99");
+  });
+
+  it("makes router-level middleware extensions available to route-level middleware", async () => {
+    const built = createRouter(GetUserPacts)
+      .use(() => ({ role: "admin" }))
+      .routes({
+        getById: (route) =>
+          route
+            .use(({ extensions }) => ({ combined: `${extensions.role}-checked` }))
+            .handler(({ extensions }) => ({
+              status: 200,
+              body: { name: extensions.combined },
+            })),
+      });
+
+    const res = await supertest(makeApp(toExpressRouter(built))).get("/users/1");
+    expect(res.status).toBe(200);
+    expect(res.body.name).toBe("admin-checked");
+  });
+
+  it("runs multiple router-level middlewares in registration order", async () => {
+    const calls: string[] = [];
+
+    const built = createRouter(GetUserPacts)
+      .use(() => {
+        calls.push("router-1");
+      })
+      .use(() => {
+        calls.push("router-2");
+      })
+      .routes({
+        getById: (route) =>
+          route.handler(() => {
+            calls.push("handler");
+            return { status: 200, body: { name: "user" } };
+          }),
+      });
+
+    await supertest(makeApp(toExpressRouter(built))).get("/users/1");
+    expect(calls).toEqual(["router-1", "router-2", "handler"]);
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -341,6 +415,24 @@ describe("toExpressRouter - defineMiddleware", () => {
 
     await supertest(makeApp(toExpressRouter(built))).get("/users/1");
     expect(calls).toEqual(["middleware"]);
+  });
+
+  it("exposes extensions to the handler when used at router level", async () => {
+    const withRole = defineMiddleware(() => ({ role: "admin" }));
+
+    const built = createRouter(GetUserPacts)
+      .use(withRole)
+      .routes({
+        getById: (route) =>
+          route.handler(({ extensions }) => ({
+            status: 200,
+            body: { name: extensions.role },
+          })),
+      });
+
+    const res = await supertest(makeApp(toExpressRouter(built))).get("/users/1");
+    expect(res.status).toBe(200);
+    expect(res.body.name).toBe("admin");
   });
 
   it("can be shared across multiple routes", async () => {
@@ -478,6 +570,30 @@ describe("toExpressRouter - useNative", () => {
 
     await supertest(makeApp(toExpressRouter(built))).get("/users/1");
     expect(calls).toEqual(["internal-1", "native", "internal-2", "handler"]);
+  });
+
+  it("runs router-level native middleware before route-level internal middleware", async () => {
+    const calls: string[] = [];
+
+    const built = createRouter(GetUserPacts)
+      .useNative((_req, _res, next) => {
+        calls.push("native-router");
+        next();
+      })
+      .routes({
+        getById: (route) =>
+          route
+            .use(() => {
+              calls.push("internal-route");
+            })
+            .handler(() => {
+              calls.push("handler");
+              return { status: 200, body: { name: "user" } };
+            }),
+      });
+
+    await supertest(makeApp(toExpressRouter(built))).get("/users/1");
+    expect(calls).toEqual(["native-router", "internal-route", "handler"]);
   });
 
   it("allows native middleware to modify the request before the handler", async () => {

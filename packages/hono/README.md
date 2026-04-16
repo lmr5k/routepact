@@ -203,16 +203,16 @@ import { RequestValidationError, ResponseValidationError, ValidationError } from
 
 const app = toHonoRouter(built);
 
-app.onError((err, c) => {
-  if (err instanceof RequestValidationError) {
+app.onError((error, c) => {
+  if (error instanceof RequestValidationError) {
     return c.json({ message: "Invalid request", errors: err.cause }, 400);
   }
-  if (err instanceof ResponseValidationError) {
+  if (error instanceof ResponseValidationError) {
     console.error("Response validation failed:", err.cause);
     return c.json({ message: "Internal server error" }, 500);
   }
   // Or catch any validation error:
-  if (err instanceof ValidationError) {
+  if (error instanceof ValidationError) {
     return c.json({ message: err.message }, err.status as any);
   }
   return c.json({ message: "Internal server error" }, 500);

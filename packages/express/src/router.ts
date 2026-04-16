@@ -38,7 +38,8 @@ function registerHttpMethod(
 }
 
 export function toExpressRouter(
-  built: BuiltRouter<ExpressFrameworkContext, RequestHandler>,
+  // biome-ignore lint/suspicious/noExplicitAny: extensions are not known here
+  built: BuiltRouter<ExpressFrameworkContext, RequestHandler, any>,
 ): express.Router {
   const router = express.Router();
   const registeredRoutes = new Set<string>();
@@ -90,8 +91,8 @@ export function toExpressRouter(
 
             req._routepact = { ...req._routepact, query, body };
             next();
-          } catch (err) {
-            next(err);
+          } catch (error) {
+            next(error);
           }
         };
 
@@ -134,8 +135,8 @@ export function toExpressRouter(
                   };
                 }
                 next();
-              } catch (err) {
-                next(err);
+              } catch (error) {
+                next(error);
               }
             };
           }
@@ -195,8 +196,8 @@ export function toExpressRouter(
               } else {
                 res.status(status).send();
               }
-            } catch (err) {
-              next(err);
+            } catch (error) {
+              next(error);
             }
           },
         );

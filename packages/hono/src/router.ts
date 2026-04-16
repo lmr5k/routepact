@@ -44,7 +44,8 @@ function registerHttpMethod(
 }
 
 export function toHonoRouter(
-  built: BuiltRouter<HonoFrameworkContext, MiddlewareHandler>,
+  // biome-ignore lint/suspicious/noExplicitAny: extensions are not known here
+  built: BuiltRouter<HonoFrameworkContext, MiddlewareHandler, any>,
 ): Hono {
   const app = new Hono();
   const registeredRoutes = new Set<string>();

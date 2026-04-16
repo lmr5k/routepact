@@ -211,19 +211,19 @@ Register an error handler in your Express app to format validation errors:
 ```ts
 import { RequestValidationError, ResponseValidationError, ValidationError } from "@routepact/express";
 
-app.use((err, req, res, next) => {
-  if (err instanceof RequestValidationError) {
+app.use((error, req, res, next) => {
+  if (error instanceof RequestValidationError) {
     return res.status(400).json({ message: "Invalid request", errors: err.cause });
   }
-  if (err instanceof ResponseValidationError) {
+  if (error instanceof ResponseValidationError) {
     console.error("Response validation failed:", err.cause);
     return res.status(500).json({ message: "Internal server error" });
   }
   // Or catch any validation error:
-  if (err instanceof ValidationError) {
+  if (error instanceof ValidationError) {
     return res.status(err.status).json({ message: err.message });
   }
-  next(err);
+  next(error);
 });
 ```
 
