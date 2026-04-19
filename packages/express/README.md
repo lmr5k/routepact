@@ -242,7 +242,7 @@ createRouter(PostPacts)
         .handler(() => { calls.push("handler"); return { status: 200, body: { id: "1", title: "Hi" } }; }),
   });
 
-// Order: router-internal → router-native → route-internal → route-native → handler
+// Order: router-internal -> router-native -> route-internal -> route-native -> handler
 ```
 
 ---

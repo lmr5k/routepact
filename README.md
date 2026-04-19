@@ -9,7 +9,7 @@ Type-safe, spec-driven route pipeline for Express and Hono apps. Define a route 
 | [`@routepact/core`](./packages/core)       | Shared types, pact definitions, and utilities                              |
 | [`@routepact/express`](./packages/express) | Express adapter — router builder, validation, native middleware support    |
 | [`@routepact/hono`](./packages/hono)       | Hono adapter — router builder, validation, native middleware support       |
-| [`@routepact/client`](./packages/client)   | ky-based HTTP client — validates responses against your pact's schemas     |
+| [`@routepact/client`](./packages/client)   | fetch-based HTTP client — validates responses against your pact's schemas  |
 
 ## How it works
 
@@ -32,7 +32,7 @@ npm install @routepact/express express
 npm install @routepact/hono hono
 
 # Optional: type-safe client
-npm install @routepact/client ky
+npm install @routepact/client
 
 # Plus a Standard Schema-compatible validation library
 npm install zod    # or valibot, arktype, etc.
@@ -88,10 +88,12 @@ app.listen(3000);
 ```ts
 // client
 import { createRequest } from "@routepact/client";
-import ky from "ky";
 import { UserPacts } from "../shared/pacts/user.pact";
 
-const request = createRequest(ky, "https://api.example.com");
+const request = createRequest("https://api.example.com", {
+  fetchInit: { credentials: "include" },
+  afterResponse: [(_req, res) => { if (res.status === 401) logout(); }],
+});
 
 const user = await request(UserPacts.getById, { params: { id: "123" } });
 // user is typed as { id: string; name: string }

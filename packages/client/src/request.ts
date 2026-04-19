@@ -1,25 +1,13 @@
 import {
   type AnyPactRoute,
   buildEndpointUrl,
-  exhaustiveGuard,
   type RouteOptionsRequired,
   type RouteResponse,
 } from "@routepact/core";
-import type { KyInstance, KyResponse } from "ky";
 import { ClientValidationError } from "./errors.js";
-import type { ClientRequestOptions } from "./types.js";
+import type { ClientRequestOptions, RequestConfig } from "./types.js";
 
-/**
- * Creates a type-safe request function bound to a ky instance and base URL.
- *
- * The returned function accepts a route pact and infers the required options
- * (params, payload, query) and return type from the pact's Zod schemas.
- *
- * @example
- * const request = createRequest(kyInstance, "https://api.example.com");
- * const result = await request(UserPacts.getById, { params: { id: "123" } });
- */
-export function createRequest(apiInstance: KyInstance, baseUrl: string) {
+export function createRequest(baseUrl: string, config?: RequestConfig) {
   return async <TPact extends AnyPactRoute>(
     pact: TPact,
     ...[options]: RouteOptionsRequired<TPact> extends true
@@ -32,56 +20,49 @@ export function createRequest(apiInstance: KyInstance, baseUrl: string) {
       const validationResult = await pact.request["~standard"].validate(
         options.payload,
       );
-
       if (validationResult.issues) {
         throw new ClientValidationError("request", validationResult.issues);
       }
     }
 
+    const isBodyMethod =
+      pact.method === "post" ||
+      pact.method === "patch" ||
+      pact.method === "put";
+
+    let request = new Request(endpoint, {
+      ...config?.fetchInit,
+      method: pact.method.toUpperCase(),
+      headers: { "Content-Type": "application/json" },
+      ...(isBodyMethod
+        ? { body: JSON.stringify(options?.payload ?? {}) }
+        : {}),
+    });
+
+    if (config?.beforeRequest) {
+      for (const hook of config.beforeRequest) {
+        request = (await hook(request)) ?? request;
+      }
+    }
+
+    let response = await fetch(request);
+
+    if (config?.afterResponse) {
+      for (const hook of config.afterResponse) {
+        response = (await hook(request, response)) ?? response;
+      }
+    }
+
+    if (!response.ok) {
+      throw new Error(`HTTP error ${response.status}: ${response.statusText}`);
+    }
+
     const responseSchema = pact.response;
-    const kyOptions = { hooks: options?.hooks };
-
-    let httpResponse: KyResponse;
-    switch (pact.method) {
-      case "get":
-        httpResponse = await apiInstance.get(endpoint, kyOptions);
-        break;
-      case "post":
-        httpResponse = await apiInstance.post(endpoint, {
-          ...kyOptions,
-          json: options?.payload ?? {},
-        });
-        break;
-      case "patch":
-        httpResponse = await apiInstance.patch(endpoint, {
-          ...kyOptions,
-          json: options?.payload ?? {},
-        });
-        break;
-      case "put":
-        httpResponse = await apiInstance.put(endpoint, {
-          ...kyOptions,
-          json: options?.payload ?? {},
-        });
-        break;
-      case "delete":
-        httpResponse = await apiInstance.delete(endpoint, kyOptions);
-        break;
-      default:
-        exhaustiveGuard(pact.method);
-    }
-
-    if (!httpResponse.ok) {
-      throw new Error(
-        `HTTP error ${httpResponse.status}: ${httpResponse.statusText}`,
-      );
-    }
-
     if (!responseSchema) {
       return undefined as RouteResponse<TPact, undefined>;
     }
 
-    const data = await httpResponse.json<unknown>();
+    const data = (await response.json()) as unknown;
     const validationResult = await responseSchema["~standard"].validate(data);
     if (validationResult.issues) {
       throw new ClientValidationError("response", validationResult.issues);

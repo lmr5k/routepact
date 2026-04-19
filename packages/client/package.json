@@ -1,7 +1,7 @@
 {
   "name": "@routepact/client",
-  "version": "0.1.19",
-  "description": "Ky-based type-safe HTTP client for route pacts - validates responses against Zod schemas",
+  "version": "0.1.20",
+  "description": "Type-safe HTTP client for route pacts - validates responses against schemas",
   "type": "module",
   "repository": "gitlab:mr5k/routepact",
   "main": "./dist/index.js",
@@ -26,16 +26,9 @@
   "publishConfig": {
     "access": "public"
   },
-  "peerDependencies": {
-    "ky": ">=1.0.0"
-  },
-  "devDependencies": {
-    "ky": "1.14.3"
-  },
   "keywords": [
     "routes",
     "typesafe",
-    "ky",
     "zod",
     "client",
     "fetch"
