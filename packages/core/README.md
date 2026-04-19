@@ -139,8 +139,8 @@ Both extend `ValidationError` and expose a `cause` property with the Standard Sc
 | `BuiltRouter`                   | The result of calling `.routes()` on a `RouterBuilder` — passed to `toExpressRouter` / `toHonoRouter` |
 | `FinalizedRoute`                | The result of calling `.handler()` on a `RouteBuilder`                                               |
 | `MiddlewareContext`             | Context object passed to `.use()` callbacks — includes `params`, `query`, `body`, `extensions`, plus framework properties |
-| `HandlerContext`                | Context object passed to `.handler()` callbacks — same shape as `MiddlewareContext`                  |
-| `RouteHandlerResult`            | Return type of a handler function — `{ status: number; body: RouteResponse<TPact, undefined> }`     |
+| `HandlerContext`                | Context object passed to `.handler()` callbacks — same shape as `MiddlewareContext`, plus `sendEvent` (typed to the `response` schema) when `sse: true` |
+| `RouteHandlerResult`            | Return type of a handler function — `{ status: number; body: RouteResponse<TPact, undefined> }` for regular routes, `void` for SSE routes |
 | `RouteRequest<TPact>`           | Inferred output type of the request schema — `never` if the pact has no `request` schema            |
 | `RouteParams<TPact>`            | Inferred path parameter record — `never` if the path has no `:param` segments                       |
 | `RouteQuery<TPact>`             | Inferred output type of the query schema — `never` if the pact has no `query` schema                |
