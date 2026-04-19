@@ -141,63 +141,115 @@ export function toExpressRouter(
           }
         });
 
-        registerHttpMethod(
-          router,
-          route.path,
-          method,
-          validationMiddleware,
-          ...expressMiddlewares,
-          async (req: RoutePactRequest, res, next) => {
-            try {
-              const params = Object.fromEntries(
-                Object.entries(req.params).filter(
-                  (entry): entry is [string, string] =>
-                    !Array.isArray(entry[1]),
-                ),
-              );
+        if (route.sse) {
+          registerHttpMethod(
+            router,
+            route.path,
+            method,
+            validationMiddleware,
+            ...expressMiddlewares,
+            async (req: RoutePactRequest, res, next) => {
+              try {
+                res.setHeader("Content-Type", "text/event-stream");
+                res.setHeader("Cache-Control", "no-cache");
+                res.setHeader("Connection", "keep-alive");
+                res.flushHeaders();
 
-              const query = req._routepact?.query ?? req.query;
-              const body = req._routepact?.body ?? req.body;
-
-              const extensions = req._routepact?.extensions ?? {};
-
-              const handlerResult = await handlerFn({
-                params,
-                query,
-                body,
-                extensions,
-                req,
-                res,
-                next,
-                // biome-ignore lint/suspicious/noExplicitAny: framework ctx cast
-              } as any);
-
-              if (handlerResult === undefined) {
-                res.status(204).send();
-                return;
-              }
-
-              const { status = 200, body: responseBody } = handlerResult as {
-                status?: number;
-                body: unknown;
-              };
-
-              if (route.response && responseBody !== undefined) {
-                const value = await validateResponse(
-                  route.response,
-                  responseBody,
+                const params = Object.fromEntries(
+                  Object.entries(req.params).filter(
+                    (entry): entry is [string, string] =>
+                      !Array.isArray(entry[1]),
+                  ),
                 );
-                res.status(status).json(value);
-              } else if (responseBody !== undefined) {
-                res.status(status).json(responseBody);
-              } else {
-                res.status(status).send();
+                const query = req._routepact?.query ?? req.query;
+                const body = req._routepact?.body ?? req.body;
+                const extensions = req._routepact?.extensions ?? {};
+
+                const sendEvent = async (data: unknown) => {
+                  const value = route.response
+                    ? await validateResponse(route.response, data)
+                    : data;
+                  res.write(`data: ${JSON.stringify(value)}\n\n`);
+                };
+
+                await handlerFn({
+                  params,
+                  query,
+                  body,
+                  extensions,
+                  sendEvent,
+                  req,
+                  res,
+                  next,
+                  // biome-ignore lint/suspicious/noExplicitAny: framework ctx cast
+                } as any);
+
+                res.end();
+              } catch (error) {
+                next(error);
               }
-            } catch (error) {
-              next(error);
-            }
-          },
-        );
+            },
+          );
+        } else {
+          registerHttpMethod(
+            router,
+            route.path,
+            method,
+            validationMiddleware,
+            ...expressMiddlewares,
+            async (req: RoutePactRequest, res, next) => {
+              try {
+                const params = Object.fromEntries(
+                  Object.entries(req.params).filter(
+                    (entry): entry is [string, string] =>
+                      !Array.isArray(entry[1]),
+                  ),
+                );
+
+                const query = req._routepact?.query ?? req.query;
+                const body = req._routepact?.body ?? req.body;
+
+                const extensions = req._routepact?.extensions ?? {};
+
+                const handlerResult = await handlerFn({
+                  params,
+                  query,
+                  body,
+                  extensions,
+                  req,
+                  res,
+                  next,
+                  // biome-ignore lint/suspicious/noExplicitAny: framework ctx cast
+                } as any);
+
+                if (handlerResult === undefined) {
+                  res.status(204).send();
+                  return;
+                }
+
+                const { status = 200, body: responseBody } =
+                  handlerResult as {
+                    status?: number;
+                    body: unknown;
+                  };
+
+                if (route.response && responseBody !== undefined) {
+                  const value = await validateResponse(
+                    route.response,
+                    responseBody,
+                  );
+                  res.status(status).json(value);
+                } else if (responseBody !== undefined) {
+                  res.status(status).json(responseBody);
+                } else {
+                  res.status(status).send();
+                }
+              } catch (error) {
+                next(error);
+              }
+            },
+          );
+        }
       } catch (error) {
         throw new Error(
           `Failed to register endpoint [${method.toUpperCase()}] ${route.path}`,

@@ -19,6 +19,8 @@ Type-safe, spec-driven route pipeline for Express and Hono apps. Define a route 
 
 TypeScript enforces that the handler response type, request validation schema, and client return type all stay in sync with the pact. Schemas must implement the [Standard Schema](https://standardschema.dev/) interface — use any compatible library (Zod, Valibot, ArkType, etc.). All validation schemas must describe object types — routepact is opinionated that request bodies, responses, and query parameters are always objects.
 
+Routes marked with `sse: true` become Server-Sent Event endpoints. The handler receives a `sendEvent` function and streams validated events to the client — discriminated union schemas are a natural fit for typed event streams.
+
 ## Installation
 
 ```bash

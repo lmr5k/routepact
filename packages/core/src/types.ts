@@ -24,6 +24,7 @@ export type PactRoute<
 > = {
   path: TPath;
   method: TMethod;
+  sse?: boolean;
 } & TValidation;
 
 export type AnyPactRoute = PactRoute<string, HttpMethod, AnyRouteValidation>;
@@ -84,6 +85,9 @@ export type HandlerContext<
   query: RouteQuery<TRoute>;
   body: RouteRequest<TRoute>;
   extensions: TExtensions;
+  sendEvent: TRoute["sse"] extends true
+    ? (data: RouteResponse<TRoute>) => void | Promise<void>
+    : never;
 } & TFrameworkCtx;
 
 export interface FinalizedRoute<
@@ -163,10 +167,14 @@ export type RouteResponse<
   ? StandardSchemaV1.InferOutput<TPact["response"]>
   : TFallback;
 
-export type RouteHandlerResult<TPact extends AnyPactRoute> = {
-  status: number;
-  body: RouteResponse<TPact, undefined>;
-};
+export type RouteHandlerResult<TPact extends AnyPactRoute> =
+  TPact["sse"] extends true
+    ? // biome-ignore lint/suspicious/noConfusingVoidType: this is a function return type
+      void
+    : {
+        status: number;
+        body: RouteResponse<TPact, undefined>;
+      };
 
 // --- Route options (params / payload / query) for clients -----------------------------
 

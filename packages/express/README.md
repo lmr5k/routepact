@@ -73,6 +73,55 @@ route.handler(() => ({ status: 200, body: { id: "1", title: "Hello" } }))
 route.handler(() => ({ status: 204, body: undefined }))
 ```
 
+### Server-Sent Events (SSE)
+
+Mark a pact route with `sse: true` to create a streaming endpoint. The handler receives a `sendEvent` function instead of returning `{ status, body }` — call it one or more times to push typed events to the client. A discriminated union is the natural response schema for SSE, letting you send different event shapes in a single stream:
+
+```ts
+const EventPacts = definePact({
+  stream: {
+    method: "get",
+    path: "/events/:roomId",
+    sse: true,
+    response: z.discriminatedUnion("type", [
+      z.object({ type: z.literal("message"), text: z.string() }),
+      z.object({ type: z.literal("ping"), timestamp: z.number() }),
+    ]),
+  },
+});
+
+const built = createRouter(EventPacts).routes({
+  stream: (route) =>
+    route.handler(async ({ params, sendEvent }) => {
+      await sendEvent({ type: "message", text: `Hello from ${params.roomId}` });
+      await sendEvent({ type: "ping", timestamp: Date.now() });
+      // handler returns void — stream closes when the function resolves
+    }),
+});
+
+const app = express();
+app.use(express.json());
+app.use(toExpressRouter(built));
+app.listen(3000);
+```
+
+- Each `sendEvent` call validates the data against the `response` schema and writes a `data: ...\n\n` SSE frame
+- `Content-Type: text/event-stream`, `Cache-Control: no-cache`, and `Connection: keep-alive` are set automatically
+- Middleware (router-level and route-level) runs normally before the handler
+- The handler return type is `void` — do not return `{ status, body }` for SSE routes
+- **The connection closes when the handler function returns.** For a long-lived stream, keep the handler alive with a loop. Use `req.on("close", ...)` to detect client disconnect:
+
+```ts
+route.handler(async ({ sendEvent, req }) => {
+  let closed = false;
+  req.on("close", () => { closed = true; });
+
+  while (!closed) {
+    await sendEvent({ type: "ping", timestamp: Date.now() });
+    await new Promise(r => setTimeout(r, 30_000));
+  }
+})
+
 ### Handler context
 
 | Property     | Type                         | Description                                                                        |

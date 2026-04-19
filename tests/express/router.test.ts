@@ -67,12 +67,25 @@ const asyncResponseSchema = {
   },
 };
 
-// biome-ignore lint/suspicious/noExplicitAny: custom async schema for testing purposes
 const AsyncResponsePacts = definePact({
   getById: {
     path: "/users/:id",
     method: "get",
-    response: asyncResponseSchema as any,
+    response: asyncResponseSchema,
+  },
+});
+
+const SseEventSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("message"), text: z.string() }),
+  z.object({ type: z.literal("ping"), timestamp: z.number() }),
+]);
+
+const SsePacts = definePact({
+  stream: {
+    path: "/stream/:id",
+    method: "get",
+    sse: true,
+    response: SseEventSchema,
   },
 });
 
@@ -349,7 +362,9 @@ describe("toExpressRouter - HTTP requests", () => {
           })),
       });
 
-    const res = await supertest(makeApp(toExpressRouter(built))).get("/users/1");
+    const res = await supertest(makeApp(toExpressRouter(built))).get(
+      "/users/1",
+    );
     expect(res.status).toBe(200);
     expect(res.body.name).toBe("admin");
   });
@@ -367,7 +382,9 @@ describe("toExpressRouter - HTTP requests", () => {
             })),
       });
 
-    const res = await supertest(makeApp(toExpressRouter(built))).get("/users/1");
+    const res = await supertest(makeApp(toExpressRouter(built))).get(
+      "/users/1",
+    );
     expect(res.status).toBe(200);
     expect(res.body.name).toBe("admin:u99");
   });
@@ -378,14 +395,18 @@ describe("toExpressRouter - HTTP requests", () => {
       .routes({
         getById: (route) =>
           route
-            .use(({ extensions }) => ({ combined: `${extensions.role}-checked` }))
+            .use(({ extensions }) => ({
+              combined: `${extensions.role}-checked`,
+            }))
             .handler(({ extensions }) => ({
               status: 200,
               body: { name: extensions.combined },
             })),
       });
 
-    const res = await supertest(makeApp(toExpressRouter(built))).get("/users/1");
+    const res = await supertest(makeApp(toExpressRouter(built))).get(
+      "/users/1",
+    );
     expect(res.status).toBe(200);
     expect(res.body.name).toBe("admin-checked");
   });
@@ -466,7 +487,9 @@ describe("toExpressRouter - defineMiddleware", () => {
           })),
       });
 
-    const res = await supertest(makeApp(toExpressRouter(built))).get("/users/1");
+    const res = await supertest(makeApp(toExpressRouter(built))).get(
+      "/users/1",
+    );
     expect(res.status).toBe(200);
     expect(res.body.name).toBe("admin");
   });
@@ -722,5 +745,106 @@ describe("toExpressRouter - response validation", () => {
       "/users/1",
     );
     expect(res.status).toBe(500);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// SSE
+// ---------------------------------------------------------------------------
+
+describe("toExpressRouter - SSE", () => {
+  it("responds with text/event-stream content type", async () => {
+    const built = createRouter(SsePacts).routes({
+      stream: (route) =>
+        route.handler(async ({ sendEvent }) => {
+          await sendEvent({ type: "message", text: "hello" });
+        }),
+    });
+
+    const res = await supertest(makeApp(toExpressRouter(built))).get(
+      "/stream/1",
+    );
+    expect(res.status).toBe(200);
+    expect(res.headers["content-type"]).toContain("text/event-stream");
+  });
+
+  it("serializes and validates an event through the discriminated union schema", async () => {
+    const built = createRouter(SsePacts).routes({
+      stream: (route) =>
+        route.handler(async ({ sendEvent }) => {
+          await sendEvent({ type: "message", text: "hello" });
+        }),
+    });
+
+    const res = await supertest(makeApp(toExpressRouter(built))).get(
+      "/stream/1",
+    );
+    expect(res.text).toContain('data: {"type":"message","text":"hello"}');
+  });
+
+  it("makes params available in SSE handler", async () => {
+    const built = createRouter(SsePacts).routes({
+      stream: (route) =>
+        route.handler(async ({ params, sendEvent }) => {
+          await sendEvent({ type: "message", text: params.id });
+        }),
+    });
+
+    const res = await supertest(makeApp(toExpressRouter(built))).get(
+      "/stream/42",
+    );
+    expect(res.text).toContain('data: {"type":"message","text":"42"}');
+  });
+
+  it("sends different event types from the discriminated union in a single stream", async () => {
+    const built = createRouter(SsePacts).routes({
+      stream: (route) =>
+        route.handler(async ({ sendEvent }) => {
+          await sendEvent({ type: "message", text: "hello" });
+          await sendEvent({ type: "ping", timestamp: 1234 });
+        }),
+    });
+
+    const res = await supertest(makeApp(toExpressRouter(built))).get(
+      "/stream/1",
+    );
+    expect(res.text).toContain('data: {"type":"message","text":"hello"}');
+    expect(res.text).toContain('data: {"type":"ping","timestamp":1234}');
+  });
+
+  it("sends multiple events in registration order", async () => {
+    const built = createRouter(SsePacts).routes({
+      stream: (route) =>
+        route.handler(async ({ sendEvent }) => {
+          await sendEvent({ type: "message", text: "first" });
+          await sendEvent({ type: "ping", timestamp: 1 });
+          await sendEvent({ type: "message", text: "last" });
+        }),
+    });
+
+    const res = await supertest(makeApp(toExpressRouter(built))).get(
+      "/stream/1",
+    );
+    const firstIdx = res.text.indexOf('"text":"first"');
+    const pingIdx = res.text.indexOf('"type":"ping"');
+    const lastIdx = res.text.indexOf('"text":"last"');
+    expect(firstIdx).toBeLessThan(pingIdx);
+    expect(pingIdx).toBeLessThan(lastIdx);
+  });
+
+  it("makes extensions from middleware available in SSE handler", async () => {
+    const built = createRouter(SsePacts)
+      .use(() => ({ label: "welcome" }))
+      .routes({
+        stream: (route) =>
+          route.handler(async ({ extensions, sendEvent }) => {
+            await sendEvent({ type: "message", text: extensions.label });
+          }),
+      });
+
+    const res = await supertest(makeApp(toExpressRouter(built))).get(
+      "/stream/1",
+    );
+    expect(res.text).toContain('data: {"type":"message","text":"welcome"}');
   });
 });

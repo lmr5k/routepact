@@ -8,6 +8,7 @@ import {
 } from "@routepact/core";
 import { Hono, type MiddlewareHandler } from "hono";
 import { every } from "hono/combine";
+import { streamSSE } from "hono/streaming";
 import type { ContentfulStatusCode, StatusCode } from "hono/utils/http-status";
 import type { HonoFrameworkContext } from "./types.js";
 
@@ -129,51 +130,85 @@ export function toHonoRouter(
           },
         );
 
-        registerHttpMethod(
-          app,
-          route.path,
-          method,
-          validationMiddleware,
-          every(...honoMiddlewares),
-          async (c) => {
-            const params = c.req.param();
-            const query = c.get(ROUTEPACT_QUERY) ?? c.req.query();
-            const body = c.get(ROUTEPACT_BODY);
-            const extensions = c.get(ROUTEPACT_EXTENSIONS) ?? {};
+        if (route.sse) {
+          registerHttpMethod(
+            app,
+            route.path,
+            method,
+            validationMiddleware,
+            every(...honoMiddlewares),
+            async (c) =>
+              streamSSE(c, async (stream) => {
+                const params = c.req.param();
+                const query = c.get(ROUTEPACT_QUERY) ?? c.req.query();
+                const body = c.get(ROUTEPACT_BODY);
+                const extensions = c.get(ROUTEPACT_EXTENSIONS) ?? {};
 
-            const handlerResult = await handlerFn({
-              params,
-              query,
-              body,
-              extensions,
-              c,
-              // biome-ignore lint/suspicious/noExplicitAny: framework ctx cast
-            } as any);
+                const sendEvent = async (data: unknown) => {
+                  const value = route.response
+                    ? await validateResponse(route.response, data)
+                    : data;
+                  await stream.writeSSE({ data: JSON.stringify(value) });
+                };
 
-            if (handlerResult === undefined) {
-              return c.body(null, 204);
-            }
+                await handlerFn({
+                  params,
+                  query,
+                  body,
+                  extensions,
+                  sendEvent,
+                  c,
+                  // biome-ignore lint/suspicious/noExplicitAny: framework ctx cast
+                } as any);
+              }),
+          );
+        } else {
+          registerHttpMethod(
+            app,
+            route.path,
+            method,
+            validationMiddleware,
+            every(...honoMiddlewares),
+            async (c) => {
+              const params = c.req.param();
+              const query = c.get(ROUTEPACT_QUERY) ?? c.req.query();
+              const body = c.get(ROUTEPACT_BODY);
+              const extensions = c.get(ROUTEPACT_EXTENSIONS) ?? {};
 
-            const { status = 200, body: responseBody } = handlerResult as {
-              status?: StatusCode;
-              body: unknown;
-            };
+              const handlerResult = await handlerFn({
+                params,
+                query,
+                body,
+                extensions,
+                c,
+                // biome-ignore lint/suspicious/noExplicitAny: framework ctx cast
+              } as any);
 
-            if (route.response && responseBody !== undefined) {
-              const value = await validateResponse(
-                route.response,
-                responseBody,
-              );
-              return c.json(value, status as ContentfulStatusCode);
-            }
+              if (handlerResult === undefined) {
+                return c.body(null, 204);
+              }
 
-            if (responseBody !== undefined) {
-              return c.json(responseBody, status as ContentfulStatusCode);
-            }
+              const { status = 200, body: responseBody } = handlerResult as {
+                status?: StatusCode;
+                body: unknown;
+              };
 
-            return c.body(null, status as StatusCode);
-          },
-        );
+              if (route.response && responseBody !== undefined) {
+                const value = await validateResponse(
+                  route.response,
+                  responseBody,
+                );
+                return c.json(value, status as ContentfulStatusCode);
+              }
+
+              if (responseBody !== undefined) {
+                return c.json(responseBody, status as ContentfulStatusCode);
+              }
+
+              return c.body(null, status as StatusCode);
+            },
+          );
+        }
       } catch (error) {
         throw new Error(
           `Failed to register endpoint [${method.toUpperCase()}] ${route.path}`,

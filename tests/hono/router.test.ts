@@ -1,6 +1,5 @@
 import { definePact } from "@routepact/core";
 import { createRouter, defineMiddleware, toHonoRouter } from "@routepact/hono";
-import { compress } from "hono/compress";
 import { describe, expect, it } from "vitest";
 import z from "zod/v4";
 
@@ -13,6 +12,20 @@ const GetUserPacts = definePact({
     path: "/users/:id",
     method: "get",
     response: z.object({ name: z.string() }),
+  },
+});
+
+const SseEventSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("message"), text: z.string() }),
+  z.object({ type: z.literal("ping"), timestamp: z.number() }),
+]);
+
+const SsePacts = definePact({
+  stream: {
+    path: "/stream/:id",
+    method: "get",
+    sse: true,
+    response: SseEventSchema,
   },
 });
 
@@ -335,7 +348,9 @@ describe("toHonoRouter - HTTP requests", () => {
       .routes({
         getById: (route) =>
           route
-            .use(({ extensions }) => ({ combined: `${extensions.role}-checked` }))
+            .use(({ extensions }) => ({
+              combined: `${extensions.role}-checked`,
+            }))
             .handler(({ extensions }) => ({
               status: 200,
               body: { name: extensions.combined },
@@ -602,7 +617,9 @@ describe("toHonoRouter - useNative", () => {
 
     const res = await toHonoRouter(built).request("/users/1");
     expect(res.status).toBe(200);
-    expect(((await res.json()) as { name: string }).name).toBe("injected-value");
+    expect(((await res.json()) as { name: string }).name).toBe(
+      "injected-value",
+    );
   });
 
   it("supports onion-style execution — code after next() runs after the handler", async () => {
@@ -733,5 +750,99 @@ describe("toHonoRouter - response validation", () => {
 
     const res = await app.request("/users/1");
     expect(res.status).toBe(500);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// SSE
+// ---------------------------------------------------------------------------
+
+describe("toHonoRouter - SSE", () => {
+  it("responds with text/event-stream content type", async () => {
+    const built = createRouter(SsePacts).routes({
+      stream: (route) =>
+        route.handler(async ({ sendEvent }) => {
+          await sendEvent({ type: "message", text: "hello" });
+        }),
+    });
+
+    const res = await toHonoRouter(built).request("/stream/1");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toContain("text/event-stream");
+  });
+
+  it("serializes and validates an event through the discriminated union schema", async () => {
+    const built = createRouter(SsePacts).routes({
+      stream: (route) =>
+        route.handler(async ({ sendEvent }) => {
+          await sendEvent({ type: "message", text: "hello" });
+        }),
+    });
+
+    const res = await toHonoRouter(built).request("/stream/1");
+    const text = await res.text();
+    expect(text).toContain('data: {"type":"message","text":"hello"}');
+  });
+
+  it("makes params available in SSE handler", async () => {
+    const built = createRouter(SsePacts).routes({
+      stream: (route) =>
+        route.handler(async ({ params, sendEvent }) => {
+          await sendEvent({ type: "message", text: params.id });
+        }),
+    });
+
+    const res = await toHonoRouter(built).request("/stream/42");
+    const text = await res.text();
+    expect(text).toContain('data: {"type":"message","text":"42"}');
+  });
+
+  it("sends different event types from the discriminated union in a single stream", async () => {
+    const built = createRouter(SsePacts).routes({
+      stream: (route) =>
+        route.handler(async ({ sendEvent }) => {
+          await sendEvent({ type: "message", text: "hello" });
+          await sendEvent({ type: "ping", timestamp: 1234 });
+        }),
+    });
+
+    const res = await toHonoRouter(built).request("/stream/1");
+    const text = await res.text();
+    expect(text).toContain('data: {"type":"message","text":"hello"}');
+    expect(text).toContain('data: {"type":"ping","timestamp":1234}');
+  });
+
+  it("sends multiple events in registration order", async () => {
+    const built = createRouter(SsePacts).routes({
+      stream: (route) =>
+        route.handler(async ({ sendEvent }) => {
+          await sendEvent({ type: "message", text: "first" });
+          await sendEvent({ type: "ping", timestamp: 1 });
+          await sendEvent({ type: "message", text: "last" });
+        }),
+    });
+
+    const res = await toHonoRouter(built).request("/stream/1");
+    const text = await res.text();
+    const firstIdx = text.indexOf('"text":"first"');
+    const pingIdx = text.indexOf('"type":"ping"');
+    const lastIdx = text.indexOf('"text":"last"');
+    expect(firstIdx).toBeLessThan(pingIdx);
+    expect(pingIdx).toBeLessThan(lastIdx);
+  });
+
+  it("makes extensions from middleware available in SSE handler", async () => {
+    const built = createRouter(SsePacts)
+      .use(() => ({ label: "welcome" }))
+      .routes({
+        stream: (route) =>
+          route.handler(async ({ extensions, sendEvent }) => {
+            await sendEvent({ type: "message", text: extensions.label });
+          }),
+      });
+
+    const res = await toHonoRouter(built).request("/stream/1");
+    const text = await res.text();
+    expect(text).toContain('data: {"type":"message","text":"welcome"}');
   });
 });
