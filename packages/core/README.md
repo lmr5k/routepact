@@ -64,10 +64,30 @@ export const PostPacts = definePact({
 | Field      | Required for                    | Description                                                         |
 | ---------- | ------------------------------- | ------------------------------------------------------------------- |
 | `request`  | Only for `post`, `patch`, `put` | Object schema for the request body on the server                    |
-| `response` | Optional                        | Object schema for the response body                                 |
+| `response` | Optional                        | Object schema for the response body (or SSE event shape)            |
 | `query`    | Optional                        | Object schema for query parameters — typed on both server and client |
 
 All validation schemas must describe object types (e.g. `z.object(...)` in Zod). Primitive or array schemas are not supported at the pact level.
+
+## Server-Sent Events (SSE)
+
+Add `sse: true` to a route definition to mark it as a streaming endpoint. The server adapter will set up the SSE response and inject a `sendEvent` function into the handler context. A discriminated union is the natural `response` schema for SSE, letting you send different event shapes in a single stream:
+
+```ts
+export const NotificationPacts = definePact({
+  stream: {
+    method: "get",
+    path: "/notifications/:userId",
+    sse: true,
+    response: z.discriminatedUnion("type", [
+      z.object({ type: z.literal("message"), text: z.string() }),
+      z.object({ type: z.literal("ping"), timestamp: z.number() }),
+    ]),
+  },
+});
+```
+
+The handler return type becomes `void` for SSE routes — use `sendEvent` instead of returning `{ status, body }`. See the adapter READMEs for the full handler example and connection lifetime details.
 
 ## Path parameters
 
