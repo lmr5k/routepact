@@ -536,6 +536,89 @@ describe("toExpressRouter - defineMiddleware", () => {
 });
 
 // ---------------------------------------------------------------------------
+// defineMiddleware with requirements
+// ---------------------------------------------------------------------------
+
+describe("toExpressRouter - defineMiddleware with requirements", () => {
+  it("accesses a required extension at runtime", async () => {
+    const withUser = defineMiddleware(() => ({ user: { id: "u1" } }));
+    const checkUser = defineMiddleware<{ checkedId: string }, { user: { id: string } }>(
+      ({ extensions }) => ({ checkedId: extensions.user.id }),
+    );
+
+    const built = createRouter(GetUserPacts).routes({
+      getById: (route) =>
+        route
+          .use(withUser)
+          .use(checkUser)
+          .handler(({ extensions }) => ({
+            status: 200,
+            body: { name: extensions.checkedId },
+          })),
+    });
+
+    const res = await supertest(makeApp(toExpressRouter(built))).get(
+      "/users/1",
+    );
+    expect(res.status).toBe(200);
+    expect(res.body.name).toBe("u1");
+  });
+
+  it("accesses a required param at runtime", async () => {
+    const captureId = defineMiddleware<{ capturedParamId: string }, Record<string, unknown>, { id: string }>(
+      ({ params }) => ({ capturedParamId: params.id }),
+    );
+
+    const built = createRouter(GetUserPacts).routes({
+      getById: (route) =>
+        route
+          .use(captureId)
+          .handler(({ extensions }) => ({
+            status: 200,
+            body: { name: extensions.capturedParamId },
+          })),
+    });
+
+    const res = await supertest(makeApp(toExpressRouter(built))).get(
+      "/users/99",
+    );
+    expect(res.status).toBe(200);
+    expect(res.body.name).toBe("99");
+  });
+
+  it("can guard access based on both a required extension and a required param", async () => {
+    const withUser = defineMiddleware(() => ({ user: { id: "u42" } }));
+    const ownerGuard = defineMiddleware<
+      void,
+      { user: { id: string } },
+      { id: string }
+    >(({ extensions, params }) => {
+      if (extensions.user.id !== params.id) {
+        throw Object.assign(new Error("Forbidden"), { status: 403 });
+      }
+    });
+
+    const built = createRouter(GetUserPacts).routes({
+      getById: (route) =>
+        route
+          .use(withUser)
+          .use(ownerGuard)
+          .handler(() => ({ status: 200, body: { name: "ok" } })),
+    });
+
+    const ok = await supertest(makeApp(toExpressRouter(built), true)).get(
+      "/users/u42",
+    );
+    expect(ok.status).toBe(200);
+
+    const forbidden = await supertest(
+      makeApp(toExpressRouter(built), true),
+    ).get("/users/other");
+    expect(forbidden.status).toBe(403);
+  });
+});
+
+// ---------------------------------------------------------------------------
 // useNative
 // ---------------------------------------------------------------------------
 

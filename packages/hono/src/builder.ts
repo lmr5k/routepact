@@ -1,7 +1,7 @@
 import {
   type AnyPact,
+  type MiddlewareRequirementsContext,
   RouterBuilder,
-  type SharedMiddlewareContext,
 } from "@routepact/core";
 import type { MiddlewareHandler } from "hono";
 import type { HonoFrameworkContext } from "./types.js";
@@ -13,20 +13,24 @@ export function createRouter<TPact extends AnyPact>(pact: TPact) {
   );
 }
 
-export function defineMiddleware<TAdds extends object>(
+export function defineMiddleware<
+  TAdds extends object | void = void,
+  TRequiredExtensions extends Record<string, unknown> = Record<string, unknown>,
+  TRequiredParams extends Record<string, string> | never = never,
+>(
   fn: (
-    ctx: SharedMiddlewareContext<HonoFrameworkContext>,
+    ctx: MiddlewareRequirementsContext<
+      HonoFrameworkContext,
+      TRequiredExtensions,
+      TRequiredParams
+    >,
   ) => TAdds | Promise<TAdds>,
 ): (
-  ctx: SharedMiddlewareContext<HonoFrameworkContext>,
-) => TAdds | Promise<TAdds>;
-export function defineMiddleware(
-  fn: (
-    ctx: SharedMiddlewareContext<HonoFrameworkContext>,
-  ) => void | Promise<void>,
-): (ctx: SharedMiddlewareContext<HonoFrameworkContext>) => void | Promise<void>;
-export function defineMiddleware(
-  fn: (ctx: SharedMiddlewareContext<HonoFrameworkContext>) => unknown,
-) {
+  ctx: MiddlewareRequirementsContext<
+    HonoFrameworkContext,
+    TRequiredExtensions,
+    TRequiredParams
+  >,
+) => TAdds | Promise<TAdds> {
   return fn;
 }

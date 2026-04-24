@@ -3,7 +3,7 @@ import {
   definePact,
   type RouteResponse,
 } from "@routepact/core";
-import { createRouter } from "@routepact/express";
+import { createRouter, defineMiddleware } from "@routepact/express";
 import type { NextFunction, Request, Response } from "express";
 import { describe, expectTypeOf, it } from "vitest";
 import z from "zod/v4";
@@ -171,6 +171,74 @@ describe("handler context - middleware extensions", () => {
             return { status: 200, body: { id: "1", name: "Alice" } };
           }),
     });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// defineMiddleware requirements
+// ---------------------------------------------------------------------------
+
+type User = { id: string; isActive: boolean };
+
+const spaceWithParamsPact = definePact({
+  getSpace: {
+    path: "/space/:spaceId",
+    method: "get",
+    response: z.object({ id: z.string() }),
+  },
+});
+
+describe("defineMiddleware requirements", () => {
+  it("extensions requirement types the extensions property in the function body", () => {
+    defineMiddleware<void, { user: User }>(({ extensions }) => {
+      expectTypeOf(extensions.user).toEqualTypeOf<User>();
+    });
+  });
+
+  it("params requirement types the params property in the function body", () => {
+    defineMiddleware<void, { user: User }, { spaceId: string }>(
+      ({ extensions, params }) => {
+        expectTypeOf(extensions.user).toEqualTypeOf<User>();
+        expectTypeOf(params.spaceId).toEqualTypeOf<string>();
+      },
+    );
+  });
+
+  it("extension-returning middleware with requirements types correctly", () => {
+    const middleware = defineMiddleware<{ role: string }, { user: User }>(
+      ({ extensions }) => {
+        expectTypeOf(extensions.user).toEqualTypeOf<User>();
+        return { role: "admin" };
+      },
+    );
+    expectTypeOf(middleware).toBeFunction();
+  });
+
+  it("middleware with extension requirement is accepted after auth middleware adds the extension", () => {
+    const authMiddleware = defineMiddleware(async () => ({
+      user: { id: "u1", isActive: true } as User,
+    }));
+    const spaceGuard = defineMiddleware<void, { user: User }, { spaceId: string }>(
+      ({ extensions, params }) => {
+        expectTypeOf(extensions.user).toEqualTypeOf<User>();
+        expectTypeOf(params.spaceId).toEqualTypeOf<string>();
+      },
+    );
+
+    createRouter(spaceWithParamsPact).routes({
+      getSpace: (route) =>
+        route
+          .use(authMiddleware)
+          .use(spaceGuard)
+          .handler(() => ({ status: 200, body: { id: "1" } })),
+    });
+  });
+
+  it("no-requirement defineMiddleware still works without explicit type params", () => {
+    const middleware = defineMiddleware(({ extensions }) => {
+      expectTypeOf(extensions).toEqualTypeOf<Record<string, unknown>>();
+    });
+    expectTypeOf(middleware).toBeFunction();
   });
 });
 

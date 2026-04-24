@@ -481,6 +481,90 @@ describe("toHonoRouter - defineMiddleware", () => {
 });
 
 // ---------------------------------------------------------------------------
+// defineMiddleware with requirements
+// ---------------------------------------------------------------------------
+
+describe("toHonoRouter - defineMiddleware with requirements", () => {
+  it("accesses a required extension at runtime", async () => {
+    const withUser = defineMiddleware(() => ({ user: { id: "u1" } }));
+    const checkUser = defineMiddleware<
+      { checkedId: string },
+      { user: { id: string } }
+    >(({ extensions }) => ({ checkedId: extensions.user.id }));
+
+    const built = createRouter(GetUserPacts).routes({
+      getById: (route) =>
+        route
+          .use(withUser)
+          .use(checkUser)
+          .handler(({ extensions }) => ({
+            status: 200,
+            body: { name: extensions.checkedId },
+          })),
+    });
+
+    const res = await toHonoRouter(built).request("/users/1");
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { name: string }).name).toBe("u1");
+  });
+
+  it("accesses a required param at runtime", async () => {
+    const captureId = defineMiddleware<
+      { capturedParamId: string },
+      Record<string, unknown>,
+      { id: string }
+    >(({ params }) => ({ capturedParamId: params.id }));
+
+    const built = createRouter(GetUserPacts).routes({
+      getById: (route) =>
+        route.use(captureId).handler(({ extensions }) => ({
+          status: 200,
+          body: { name: extensions.capturedParamId },
+        })),
+    });
+
+    const res = await toHonoRouter(built).request("/users/99");
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { name: string }).name).toBe("99");
+  });
+
+  it("can guard access based on both a required extension and a required param", async () => {
+    const withUser = defineMiddleware(() => ({ user: { id: "u42" } }));
+    const ownerGuard = defineMiddleware<
+      void,
+      { user: { id: string } },
+      { id: string }
+    >(({ extensions, params }) => {
+      if (extensions.user.id !== params.id) {
+        throw Object.assign(new Error("Forbidden"), { status: 403 });
+      }
+    });
+
+    const app = toHonoRouter(
+      createRouter(GetUserPacts).routes({
+        getById: (route) =>
+          route
+            .use(withUser)
+            .use(ownerGuard)
+            .handler(() => ({ status: 200, body: { name: "ok" } })),
+      }),
+    );
+    app.onError((err, c) =>
+      c.json(
+        { error: "forbidden" },
+        ((err as Error & { status?: number }).status ?? 500) as never,
+      ),
+    );
+
+    const ok = await app.request("/users/u42");
+    expect(ok.status).toBe(200);
+
+    const forbidden = await app.request("/users/other");
+    expect(forbidden.status).toBe(403);
+  });
+});
+
+// ---------------------------------------------------------------------------
 // useNative
 // ---------------------------------------------------------------------------
 

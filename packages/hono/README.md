@@ -170,6 +170,7 @@ Helper for defining reusable typed middleware. Pre-typed with the Hono framework
 ```ts
 import { defineMiddleware } from "@routepact/hono";
 
+// No requirements — everything inferred from the function body
 const withAuth = defineMiddleware(({ c }) => {
   const userId = c.req.header("x-user-id");
   if (!userId) throw new Error("Unauthorized");
@@ -188,6 +189,54 @@ route.use(withAuth).handler(({ extensions }) => {
 ```
 
 Middleware defined with `defineMiddleware` can be shared across routers and routes.
+
+#### Declaring requirements
+
+Use type parameters to declare what the middleware requires and what it adds:
+
+```ts
+defineMiddleware<TAdds, TRequiredExtensions, TRequiredParams>(fn)
+```
+
+| Parameter | Default | Description |
+| --- | --- | --- |
+| `TAdds` | `void` | Object added to `extensions`, or `void` for guards that add nothing |
+| `TRequiredExtensions` | `Record<string, unknown>` | Shape `extensions` must already have when this middleware runs |
+| `TRequiredParams` | `never` | Path params that must be present on the route (`never` = no constraint) |
+
+**Guard that requires a prior extension and a specific path param:**
+
+```ts
+type User = { id: string; role: string };
+
+// Requires extensions.user (set by withAuth) and params.spaceId (from /:spaceId route)
+const spaceGuard = defineMiddleware<void, { user: User }, { spaceId: string }>(
+  ({ extensions, params }) => {
+    if (!canAccess(extensions.user, params.spaceId)) {
+      throw new Error("Forbidden");
+    }
+  }
+);
+
+createRouter(SpacePacts).routes({
+  getSpace: (route) =>
+    route
+      .use(withAuth)    // adds extensions.user
+      .use(spaceGuard)  // TypeScript enforces: user in extensions ✓, :spaceId in path ✓
+      .handler(...)
+});
+```
+
+**Middleware that adds to extensions and requires a prior extension:**
+
+```ts
+// Adds extensions.role, but requires extensions.userId to already be present
+const withRole = defineMiddleware<{ role: string }, { userId: string }>(
+  ({ extensions }) => ({ role: getRole(extensions.userId) })
+);
+```
+
+TypeScript enforces requirements at the call site — using a middleware with unmet requirements is a compile error.
 
 ### Native Hono middleware (`.useNative()`)
 
@@ -315,7 +364,7 @@ app.onError((error, c) => {
 | ------------------------- | ------------------------------------------------------------------------- |
 | `createRouter(pact)`      | Creates a `RouterBuilder` typed for Hono                                  |
 | `toHonoRouter(built)`     | Converts a `BuiltRouter` into a Hono app instance                         |
-| `defineMiddleware(fn)`    | Creates a reusable typed middleware with Hono framework context           |
+| `defineMiddleware<TAdds, TRequiredExtensions, TRequiredParams>(fn)` | Creates a reusable typed middleware with Hono framework context; type params declare what the middleware adds and requires |
 | `ValidationError`         | Base class — has `status` and `cause: StandardSchemaV1.Issue[]`           |
 | `RequestValidationError`  | Thrown on invalid request body or query (400)                             |
 | `ResponseValidationError` | Thrown on invalid response body (500)                                     |

@@ -1,7 +1,7 @@
 import {
   type AnyPact,
+  type MiddlewareRequirementsContext,
   RouterBuilder,
-  type SharedMiddlewareContext,
 } from "@routepact/core";
 import type { RequestHandler } from "express";
 import type { ExpressFrameworkContext } from "./types.js";
@@ -13,22 +13,24 @@ export function createRouter<TPact extends AnyPact>(pact: TPact) {
   );
 }
 
-export function defineMiddleware<TAdds extends object>(
+export function defineMiddleware<
+  TAdds extends object | void = void,
+  TRequiredExtensions extends Record<string, unknown> = Record<string, unknown>,
+  TRequiredParams extends Record<string, string> | never = never,
+>(
   fn: (
-    ctx: SharedMiddlewareContext<ExpressFrameworkContext>,
+    ctx: MiddlewareRequirementsContext<
+      ExpressFrameworkContext,
+      TRequiredExtensions,
+      TRequiredParams
+    >,
   ) => TAdds | Promise<TAdds>,
 ): (
-  ctx: SharedMiddlewareContext<ExpressFrameworkContext>,
-) => TAdds | Promise<TAdds>;
-export function defineMiddleware(
-  fn: (
-    ctx: SharedMiddlewareContext<ExpressFrameworkContext>,
-  ) => void | Promise<void>,
-): (
-  ctx: SharedMiddlewareContext<ExpressFrameworkContext>,
-) => void | Promise<void>;
-export function defineMiddleware(
-  fn: (ctx: SharedMiddlewareContext<ExpressFrameworkContext>) => unknown,
-) {
+  ctx: MiddlewareRequirementsContext<
+    ExpressFrameworkContext,
+    TRequiredExtensions,
+    TRequiredParams
+  >,
+) => TAdds | Promise<TAdds> {
   return fn;
 }

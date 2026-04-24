@@ -33,12 +33,16 @@ export type AnyPact = Record<string, AnyPactRoute>;
 
 // --- Builder type defintions --------------------------------------------------------
 
-export type SharedMiddlewareContext<
+export type MiddlewareRequirementsContext<
   TFrameworkContext,
-  TExtension extends Record<string, unknown> = Record<string, unknown>,
-> = {
-  extensions: TExtension;
-} & TFrameworkContext;
+  TRequiredExtensions extends Record<string, unknown>,
+  TRequiredParams extends Record<string, string> | never,
+> = [TRequiredParams] extends [never]
+  ? { extensions: TRequiredExtensions } & TFrameworkContext
+  : {
+      extensions: TRequiredExtensions;
+      params: TRequiredParams;
+    } & TFrameworkContext;
 
 export type MiddlewareContext<
   TFrameworkContext,
