@@ -139,12 +139,12 @@ Both extend `ValidationError` and expose a `cause` property with the Standard Sc
 | `BuiltRouter`                   | The result of calling `.routes()` on a `RouterBuilder` — passed to `toExpressRouter` / `toHonoRouter` |
 | `FinalizedRoute`                | The result of calling `.handler()` on a `RouteBuilder`                                               |
 | `MiddlewareContext`             | Context object passed to `.use()` callbacks — includes `params`, `query`, `body`, `extensions`, plus framework properties |
-| `MiddlewareRequirementsContext` | Context type used by `defineMiddleware` — narrows `extensions` and optionally adds `params` based on declared requirements |
+| `MiddlewareRequirementsContext` | Context type used by `defineMiddleware` — narrows `extensions` and `params` based on declared requirements |
 | `HandlerContext`                | Context object passed to `.handler()` callbacks — same shape as `MiddlewareContext`, plus `sendEvent` (typed to the `response` schema) when `sse: true` |
 | `RouteHandlerResult`            | Return type of a handler function — `{ status: number; body: RouteResponse<TPact, undefined> }` for regular routes, `void` for SSE routes |
 | `RouteRequest<TPact>`           | Inferred output type of the request schema — `never` if the pact has no `request` schema            |
-| `RouteParams<TPact>`            | Inferred path parameter record — `never` if the path has no `:param` segments                       |
-| `RouteQuery<TPact>`             | Inferred output type of the query schema — `never` if the pact has no `query` schema                |
+| `RouteParams<TPact>`            | Inferred path parameter record — `{}` if the path has no `:param` segments                          |
+| `RouteQuery<TPact>`             | Inferred output type of the query schema — `{}` if the pact has no `query` schema                   |
 | `RouteResponse<TPact>`          | Inferred output type of the response schema — falls back to a configurable default if absent         |
 | `ExtractParams<TPath>`          | Extracts parameter names from a path string                                                          |
 | `ExpectedParams<TPath>`         | Maps extracted param names to `string` values                                                        |

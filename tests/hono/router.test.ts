@@ -489,7 +489,7 @@ describe("toHonoRouter - defineMiddleware with requirements", () => {
     const withUser = defineMiddleware(() => ({ user: { id: "u1" } }));
     const checkUser = defineMiddleware<
       { checkedId: string },
-      { user: { id: string } }
+      { requires: { user: { id: string } } }
     >(({ extensions }) => ({ checkedId: extensions.user.id }));
 
     const built = createRouter(GetUserPacts).routes({
@@ -511,8 +511,7 @@ describe("toHonoRouter - defineMiddleware with requirements", () => {
   it("accesses a required param at runtime", async () => {
     const captureId = defineMiddleware<
       { capturedParamId: string },
-      Record<string, unknown>,
-      { id: string }
+      { params: { id: string } }
     >(({ params }) => ({ capturedParamId: params.id }));
 
     const built = createRouter(GetUserPacts).routes({
@@ -532,8 +531,7 @@ describe("toHonoRouter - defineMiddleware with requirements", () => {
     const withUser = defineMiddleware(() => ({ user: { id: "u42" } }));
     const ownerGuard = defineMiddleware<
       void,
-      { user: { id: string } },
-      { id: string }
+      { requires: { user: { id: string } }; params: { id: string } }
     >(({ extensions, params }) => {
       if (extensions.user.id !== params.id) {
         throw Object.assign(new Error("Forbidden"), { status: 403 });

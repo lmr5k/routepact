@@ -1,6 +1,9 @@
 import {
   type AnyPact,
+  type MiddlewareRequirements,
   type MiddlewareRequirementsContext,
+  type RequiredExtensions,
+  type RequiredParams,
   RouterBuilder,
 } from "@routepact/core";
 import type { MiddlewareHandler } from "hono";
@@ -15,21 +18,20 @@ export function createRouter<TPact extends AnyPact>(pact: TPact) {
 
 export function defineMiddleware<
   TAdds extends object | void = void,
-  TRequiredExtensions extends Record<string, unknown> = Record<string, unknown>,
-  TRequiredParams extends Record<string, string> | never = never,
+  TRequirements extends MiddlewareRequirements = {},
 >(
   fn: (
     ctx: MiddlewareRequirementsContext<
       HonoFrameworkContext,
-      TRequiredExtensions,
-      TRequiredParams
+      RequiredExtensions<TRequirements>,
+      RequiredParams<TRequirements>
     >,
   ) => TAdds | Promise<TAdds>,
 ): (
   ctx: MiddlewareRequirementsContext<
     HonoFrameworkContext,
-    TRequiredExtensions,
-    TRequiredParams
+    RequiredExtensions<TRequirements>,
+    RequiredParams<TRequirements>
   >,
 ) => TAdds | Promise<TAdds> {
   return fn;

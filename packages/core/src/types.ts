@@ -33,16 +33,31 @@ export type AnyPact = Record<string, AnyPactRoute>;
 
 // --- Builder type defintions --------------------------------------------------------
 
+export type MiddlewareRequirements = {
+  requires?: Record<string, unknown>;
+  params?: Record<string, string>;
+};
+
+export type RequiredExtensions<T extends MiddlewareRequirements> = T extends {
+  requires: infer Extensions extends Record<string, unknown>;
+}
+  ? Extensions
+  : Record<string, unknown>;
+
+export type RequiredParams<T extends MiddlewareRequirements> = T extends {
+  params: infer Params extends Record<string, string>;
+}
+  ? Params
+  : Record<never, never>;
+
 export type MiddlewareRequirementsContext<
   TFrameworkContext,
   TRequiredExtensions extends Record<string, unknown>,
-  TRequiredParams extends Record<string, string> | never,
-> = [TRequiredParams] extends [never]
-  ? { extensions: TRequiredExtensions } & TFrameworkContext
-  : {
-      extensions: TRequiredExtensions;
-      params: TRequiredParams;
-    } & TFrameworkContext;
+  TRequiredParams extends Record<string, string>,
+> = {
+  extensions: TRequiredExtensions;
+  params: TRequiredParams;
+} & TFrameworkContext;
 
 export type MiddlewareContext<
   TFrameworkContext,
@@ -152,17 +167,19 @@ export type RouteInputRequest<TPact extends AnyPactRoute> =
     : never;
 
 export type RouteParams<TPact extends AnyPactRoute> =
-  HasParams<TPact["path"]> extends true ? ExpectedParams<TPact["path"]> : never;
+  HasParams<TPact["path"]> extends true
+    ? ExpectedParams<TPact["path"]>
+    : Record<never, never>;
 
 export type RouteQuery<TPact extends AnyPactRoute> =
   TPact["query"] extends StandardSchemaObject
     ? StandardSchemaV1.InferOutput<TPact["query"]>
-    : never;
+    : Record<never, never>;
 
 export type RouteInputQuery<TPact extends AnyPactRoute> =
   TPact["query"] extends StandardSchemaObject
     ? StandardSchemaV1.InferInput<TPact["query"]>
-    : never;
+    : Record<never, never>;
 
 export type RouteResponse<
   TPact extends AnyPactRoute,

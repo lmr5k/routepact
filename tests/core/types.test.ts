@@ -161,8 +161,10 @@ describe("PactParams", () => {
     }>();
   });
 
-  it("is never when path has no params", () => {
-    expectTypeOf<RouteParams<(typeof getPact)["get"]>>().toBeNever();
+  it("is empty record when path has no params", () => {
+    expectTypeOf<RouteParams<(typeof getPact)["get"]>>().toEqualTypeOf<
+      Record<never, never>
+    >();
   });
 });
 
@@ -177,7 +179,9 @@ describe("PactQuery", () => {
   });
 
   it("is never when no query schema", () => {
-    expectTypeOf<RouteQuery<(typeof getPact)["get"]>>().toBeNever();
+    expectTypeOf<RouteQuery<(typeof getPact)["get"]>>().toEqualTypeOf<
+      Record<never, never>
+    >;
   });
 });
 

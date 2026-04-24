@@ -126,8 +126,8 @@ route.handler(async ({ sendEvent, req }) => {
 
 | Property     | Type                         | Description                                                                        |
 | ------------ | ---------------------------- | ---------------------------------------------------------------------------------- |
-| `params`     | inferred from path string    | Path parameters (e.g. `{ id: string }` for `/posts/:id`). `never` if no params.   |
-| `query`      | inferred from `query` schema | Validated query parameters. `never` if the pact has no `query` schema.            |
+| `params`     | inferred from path string    | Path parameters (e.g. `{ id: string }` for `/posts/:id`). `{}` if no params.      |
+| `query`      | inferred from `query` schema | Validated query parameters. `{}` if the pact has no `query` schema.               |
 | `body`       | inferred from `request` schema | Parsed and validated request body. `never` if the pact has no `request` schema. |
 | `extensions` | merged middleware returns    | Typed object with all additions returned by upstream middleware. `{}` if none.     |
 | `req`        | `RoutePactRequest`           | Raw Express request — use for headers, cookies, IP, etc.                           |
@@ -208,14 +208,13 @@ Middleware defined with `defineMiddleware` can be shared across routers and rout
 Use type parameters to declare what the middleware requires and what it adds:
 
 ```ts
-defineMiddleware<TAdds, TRequiredExtensions, TRequiredParams>(fn)
+defineMiddleware<TAdds, TReqs>(fn)
 ```
 
 | Parameter | Default | Description |
 | --- | --- | --- |
 | `TAdds` | `void` | Object added to `extensions`, or `void` for guards that add nothing |
-| `TRequiredExtensions` | `Record<string, unknown>` | Shape `extensions` must already have when this middleware runs |
-| `TRequiredParams` | `never` | Path params that must be present on the route (`never` = no constraint) |
+| `TReqs` | `{}` | Config object with optional `requires` (shape `extensions` must have) and/or `params` (path params that must be present) |
 
 **Guard that requires a prior extension and a specific path param:**
 
@@ -223,7 +222,7 @@ defineMiddleware<TAdds, TRequiredExtensions, TRequiredParams>(fn)
 type User = { id: string; role: string };
 
 // Requires extensions.user (set by withAuth) and params.spaceId (from /:spaceId route)
-const spaceGuard = defineMiddleware<void, { user: User }, { spaceId: string }>(
+const spaceGuard = defineMiddleware<void, { requires: { user: User }; params: { spaceId: string } }>(
   ({ extensions, params }) => {
     if (!canAccess(extensions.user, params.spaceId)) {
       throw new Error("Forbidden");
@@ -244,7 +243,7 @@ createRouter(SpacePacts).routes({
 
 ```ts
 // Adds extensions.role, but requires extensions.userId to already be present
-const withRole = defineMiddleware<{ role: string }, { userId: string }>(
+const withRole = defineMiddleware<{ role: string }, { requires: { userId: string } }>(
   ({ extensions }) => ({ role: getRole(extensions.userId) })
 );
 ```
@@ -378,7 +377,7 @@ app.use((error, req, res, next) => {
 | ---------------------------- | ---------------------------------------------------------------------------------- |
 | `createRouter(pact)`         | Creates a `RouterBuilder` typed for Express                                        |
 | `toExpressRouter(built)`     | Converts a `BuiltRouter` into an Express `Router`                                  |
-| `defineMiddleware<TAdds, TRequiredExtensions, TRequiredParams>(fn)` | Creates a reusable typed middleware with Express framework context; type params declare what the middleware adds and requires |
+| `defineMiddleware<TAdds, TReqs>(fn)` | Creates a reusable typed middleware with Express framework context; `TReqs` is a config object with optional `requires` and `params` fields |
 | `ValidationError`            | Base class — has `status` and `cause: StandardSchemaV1.Issue[]`                    |
 | `RequestValidationError`     | Thrown on invalid request body or query (400)                                      |
 | `ResponseValidationError`    | Thrown on invalid response body (500)                                              |

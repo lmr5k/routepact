@@ -73,11 +73,11 @@ describe("handler context - params", () => {
     });
   });
 
-  it("params is never when no path params", () => {
+  it("params is empty record when no path params", () => {
     createRouter(getPact).routes({
       get: (route) =>
         route.handler((ctx) => {
-          expectTypeOf(ctx.params).toBeNever();
+          expectTypeOf(ctx.params).toEqualTypeOf<Record<never, never>>();
           return { status: 200, body: { id: "1", name: "Alice" } };
         }),
     });
@@ -99,7 +99,7 @@ describe("handler context - query", () => {
     createRouter(getPact).routes({
       get: (route) =>
         route.handler((ctx) => {
-          expectTypeOf(ctx.query).toBeNever();
+          expectTypeOf(ctx.query).toEqualTypeOf<Record<never, never>>;
           return { status: 200, body: { id: "1", name: "Alice" } };
         }),
     });
@@ -170,27 +170,29 @@ const spaceWithParamsPact = definePact({
 
 describe("defineMiddleware requirements", () => {
   it("extensions requirement types the extensions property in the function body", () => {
-    defineMiddleware<void, { user: User }>(({ extensions }) => {
+    defineMiddleware<void, { requires: { user: User } }>(({ extensions }) => {
       expectTypeOf(extensions.user).toEqualTypeOf<User>();
     });
   });
 
   it("params requirement types the params property in the function body", () => {
-    defineMiddleware<void, { user: User }, { spaceId: string }>(
-      ({ extensions, params }) => {
-        expectTypeOf(extensions.user).toEqualTypeOf<User>();
-        expectTypeOf(params.spaceId).toEqualTypeOf<string>();
-      },
-    );
+    defineMiddleware<
+      void,
+      { requires: { user: User }; params: { spaceId: string } }
+    >(({ extensions, params }) => {
+      expectTypeOf(extensions.user).toEqualTypeOf<User>();
+      expectTypeOf(params.spaceId).toEqualTypeOf<string>();
+    });
   });
 
   it("extension-returning middleware with requirements types correctly", () => {
-    const middleware = defineMiddleware<{ role: string }, { user: User }>(
-      ({ extensions }) => {
-        expectTypeOf(extensions.user).toEqualTypeOf<User>();
-        return { role: "admin" };
-      },
-    );
+    const middleware = defineMiddleware<
+      { role: string },
+      { requires: { user: User } }
+    >(({ extensions }) => {
+      expectTypeOf(extensions.user).toEqualTypeOf<User>();
+      return { role: "admin" };
+    });
     expectTypeOf(middleware).toBeFunction();
   });
 
@@ -198,12 +200,13 @@ describe("defineMiddleware requirements", () => {
     const authMiddleware = defineMiddleware(async () => ({
       user: { id: "u1", isActive: true } as User,
     }));
-    const spaceGuard = defineMiddleware<void, { user: User }, { spaceId: string }>(
-      ({ extensions, params }) => {
-        expectTypeOf(extensions.user).toEqualTypeOf<User>();
-        expectTypeOf(params.spaceId).toEqualTypeOf<string>();
-      },
-    );
+    const spaceGuard = defineMiddleware<
+      void,
+      { requires: { user: User }; params: { spaceId: string } }
+    >(({ extensions, params }) => {
+      expectTypeOf(extensions.user).toEqualTypeOf<User>();
+      expectTypeOf(params.spaceId).toEqualTypeOf<string>();
+    });
 
     createRouter(spaceWithParamsPact).routes({
       getSpace: (route) =>

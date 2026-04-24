@@ -1,6 +1,6 @@
 {
   "name": "@routepact/client",
-  "version": "0.1.21",
+  "version": "0.1.22",
   "description": "Type-safe HTTP client for route pacts - validates responses against schemas",
   "type": "module",
   "repository": "gitlab:mr5k/routepact",
