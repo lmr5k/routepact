@@ -1,6 +1,6 @@
 {
   "name": "@routepact/core",
-  "version": "0.1.22",
+  "version": "0.1.25",
   "description": "Type-safe route spec definitions shared between server and client",
   "type": "module",
   "repository": {
@@ -21,7 +21,11 @@
   ],
   "scripts": {
     "build": "tsc -b",
-    "dev": "tsc -b --watch"
+    "dev": "tsc -b --watch",
+    "prepublishOnly": "npm run build"
+  },
+  "engines": {
+    "node": ">=18"
   },
   "publishConfig": {
     "access": "public"
