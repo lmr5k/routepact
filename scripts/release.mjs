@@ -47,7 +47,7 @@ run("npm install --package-lock-only --silent");
 
 const tag = `v${version}`;
 run(`git commit -am "release: ${tag}"`);
-run(`git tag ${tag}`);
+run(`git tag -a ${tag} -m "release ${tag}"`);
 
 console.log(`\nCreated tag ${tag}.`);
 console.log("Push with:  git push --follow-tags");
