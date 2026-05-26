@@ -1,6 +1,6 @@
 {
   "name": "@routepact/core",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Type-safe route spec definitions shared between server and client",
   "type": "module",
   "repository": {
