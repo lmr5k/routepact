@@ -15,7 +15,7 @@ Type-safe, spec-driven route pipeline for Express and Hono apps. Define a route 
 
 1. **Define a pact** in shared code using `definePact` from `@routepact/core`
 2. **Build a router** on the server using `createRouter` and `toExpressRouter` / `toHonoRouter` from an adapter
-3. **Call it from the client** using `createRequest` from `@routepact/client`
+3. **Call it from the client** using `createClient` from `@routepact/client`
 
 TypeScript enforces that the handler response type, request validation schema, and client return type all stay in sync with the pact. Schemas must implement the [Standard Schema](https://standardschema.dev/) interface — use any compatible library (Zod, Valibot, ArkType, etc.). All validation schemas must describe object types — routepact is opinionated that request bodies, responses, and query parameters are always objects.
 
@@ -92,15 +92,15 @@ app.listen(3000);
 
 ```ts
 // client
-import { createRequest } from "@routepact/client";
+import { createClient } from "@routepact/client";
 import { UserPacts } from "../shared/pacts/user.pact";
 
-const request = createRequest("https://api.example.com", {
+const client = createClient("https://api.example.com", {
   fetchInit: { credentials: "include" },
   afterResponse: [(_req, res) => { if (res.status === 401) logout(); }],
 });
 
-const res = await request(UserPacts.getById, { params: { id: "123" } });
+const res = await client.request(UserPacts.getById, { params: { id: "123" } });
 // res is a discriminated union over the declared statuses:
 //   { status: 200; body: { id: string; name: string } }
 // | { status: 404; body: { error: string } }

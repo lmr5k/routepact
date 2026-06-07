@@ -1,6 +1,6 @@
 import {
   ClientValidationError,
-  createRequest,
+  createClient,
   UnexpectedStatusError,
 } from "@routepact/client";
 import { definePact } from "@routepact/core";
@@ -55,9 +55,9 @@ afterEach(() => {
 describe("createRequest", () => {
   it("returns the status and validated body on success", async () => {
     makeFetch({ id: "1", name: "Alice" });
-    const request = createRequest("https://api.test");
+    const client = createClient("https://api.test");
 
-    const result = await request(UserPacts.get, {
+    const result = await client.request(UserPacts.get, {
       params: { id: "1" },
       query: {},
     });
@@ -67,38 +67,38 @@ describe("createRequest", () => {
 
   it("throws ClientValidationError when the body fails the status schema", async () => {
     makeFetch({ id: 999, name: "Alice" });
-    const request = createRequest("https://api.test");
+    const client = createClient("https://api.test");
 
     await expect(
-      request(UserPacts.get, { params: { id: "1" } }),
+      client.request(UserPacts.get, { params: { id: "1" } }),
     ).rejects.toBeInstanceOf(ClientValidationError);
   });
 
   it("validates a declared error status against its own schema", async () => {
     makeFetch({ error: "not found" }, 404);
-    const request = createRequest("https://api.test");
+    const client = createClient("https://api.test");
 
-    const result = await request(UserPacts.get, { params: { id: "1" } });
+    const result = await client.request(UserPacts.get, { params: { id: "1" } });
 
     expect(result).toEqual({ status: 404, body: { error: "not found" } });
   });
 
   it("throws UnexpectedStatusError for a status not declared on the route", async () => {
     makeFetch({ anything: "goes" }, 503);
-    const request = createRequest("https://api.test");
+    const client = createClient("https://api.test");
 
     await expect(
-      request(UserPacts.get, { params: { id: "1" } }),
+      client.request(UserPacts.get, { params: { id: "1" } }),
     ).rejects.toBeInstanceOf(UnexpectedStatusError);
   });
 
   it("attaches the status and parsed body to UnexpectedStatusError", async () => {
     makeFetch({ anything: "goes" }, 503);
-    const request = createRequest("https://api.test");
+    const client = createClient("https://api.test");
 
-    const error = await request(UserPacts.get, { params: { id: "1" } }).catch(
-      (e) => e as UnexpectedStatusError,
-    );
+    const error = await client
+      .request(UserPacts.get, { params: { id: "1" } })
+      .catch((e) => e as UnexpectedStatusError);
     expect(error.status).toBe(503);
     expect(error.body).toEqual({ anything: "goes" });
   });
@@ -108,9 +108,9 @@ describe("createRequest", () => {
       "fetch",
       vi.fn(async () => new Response(null, { status: 204 })),
     );
-    const request = createRequest("https://api.test");
+    const client = createClient("https://api.test");
 
-    const result = await request(NoContentPacts.remove, {
+    const result = await client.request(NoContentPacts.remove, {
       params: { id: "1" },
     });
 
@@ -119,18 +119,18 @@ describe("createRequest", () => {
 
   it("validates payload before sending", async () => {
     makeFetch({ id: "2", name: "Bob" });
-    const request = createRequest("https://api.test");
+    const client = createClient("https://api.test");
 
     await expect(
-      request(UserPacts.create, { payload: { name: 123 } as never }),
+      client.request(UserPacts.create, { payload: { name: 123 } as never }),
     ).rejects.toThrow();
   });
 
   it("sends request with valid payload without throwing", async () => {
     makeFetch({ id: "2", name: "Bob" });
-    const request = createRequest("https://api.test");
+    const client = createClient("https://api.test");
 
-    const result = await request(UserPacts.create, {
+    const result = await client.request(UserPacts.create, {
       payload: { name: "Bob" },
     });
 
@@ -142,7 +142,7 @@ describe("createRequest — beforeRequest hooks", () => {
   it("attaches an auth header to every outgoing request", async () => {
     const mockFetch = makeFetch({ id: "1", name: "Alice" });
 
-    const request = createRequest("https://api.test", {
+    const client = createClient("https://api.test", {
       beforeRequest: [
         (req) =>
           new Request(req, {
@@ -154,7 +154,7 @@ describe("createRequest — beforeRequest hooks", () => {
       ],
     });
 
-    await request(UserPacts.get, { params: { id: "1" } });
+    await client.request(UserPacts.get, { params: { id: "1" } });
 
     const sent = mockFetch.mock.calls[0][0] as Request;
     expect(sent.headers.get("Authorization")).toBe("Bearer secret-token");
@@ -164,7 +164,7 @@ describe("createRequest — beforeRequest hooks", () => {
     const mockFetch = makeFetch({ id: "1", name: "Alice" });
     const order: string[] = [];
 
-    const request = createRequest("https://api.test", {
+    const client = createClient("https://api.test", {
       beforeRequest: [
         (req) => {
           order.push("first");
@@ -181,7 +181,7 @@ describe("createRequest — beforeRequest hooks", () => {
       ],
     });
 
-    await request(UserPacts.get, { params: { id: "1" } });
+    await client.request(UserPacts.get, { params: { id: "1" } });
 
     const sent = mockFetch.mock.calls[0][0] as Request;
     expect(order).toEqual(["first", "second"]);
@@ -193,7 +193,7 @@ describe("createRequest — beforeRequest hooks", () => {
     const mockFetch = makeFetch({ id: "1", name: "Alice" });
     const spy = vi.fn();
 
-    const request = createRequest("https://api.test", {
+    const client = createClient("https://api.test", {
       beforeRequest: [
         (req) => {
           spy(req.url);
@@ -202,7 +202,7 @@ describe("createRequest — beforeRequest hooks", () => {
       ],
     });
 
-    await request(UserPacts.get, { params: { id: "1" } });
+    await client.request(UserPacts.get, { params: { id: "1" } });
 
     expect(spy).toHaveBeenCalledWith("https://api.test/users/1");
     const sent = mockFetch.mock.calls[0][0] as Request;
@@ -214,11 +214,11 @@ describe("createRequest — fetchInit", () => {
   it("forwards credentials: include to every fetch call", async () => {
     const mockFetch = makeFetch({ id: "1", name: "Alice" });
 
-    const request = createRequest("https://api.test", {
+    const client = createClient("https://api.test", {
       fetchInit: { credentials: "include" },
     });
 
-    await request(UserPacts.get, { params: { id: "1" } });
+    await client.request(UserPacts.get, { params: { id: "1" } });
 
     const sent = mockFetch.mock.calls[0][0] as Request;
     expect(sent.credentials).toBe("include");
@@ -227,7 +227,7 @@ describe("createRequest — fetchInit", () => {
   it("combines fetchInit with beforeRequest hooks", async () => {
     const mockFetch = makeFetch({ id: "1", name: "Alice" });
 
-    const request = createRequest("https://api.test", {
+    const client = createClient("https://api.test", {
       fetchInit: { credentials: "include" },
       beforeRequest: [
         (req) =>
@@ -240,7 +240,7 @@ describe("createRequest — fetchInit", () => {
       ],
     });
 
-    await request(UserPacts.get, { params: { id: "1" } });
+    await client.request(UserPacts.get, { params: { id: "1" } });
 
     const sent = mockFetch.mock.calls[0][0] as Request;
     expect(sent.credentials).toBe("include");
@@ -253,7 +253,7 @@ describe("createRequest — afterResponse hooks", () => {
     makeFetch({ id: "1", name: "Alice" });
     const log = vi.fn();
 
-    const request = createRequest("https://api.test", {
+    const client = createClient("https://api.test", {
       afterResponse: [
         (req, res) => {
           log(`${req.method} ${req.url} -> ${res.status}`);
@@ -261,7 +261,7 @@ describe("createRequest — afterResponse hooks", () => {
       ],
     });
 
-    await request(UserPacts.get, { params: { id: "1" } });
+    await client.request(UserPacts.get, { params: { id: "1" } });
 
     expect(log).toHaveBeenCalledWith("GET https://api.test/users/1 -> 200");
   });
@@ -270,7 +270,7 @@ describe("createRequest — afterResponse hooks", () => {
     makeFetch({ message: "Unauthorized" }, 401);
     const onUnauthorized = vi.fn();
 
-    const request = createRequest("https://api.test", {
+    const client = createClient("https://api.test", {
       afterResponse: [
         (_req, res) => {
           if (res.status === 401) onUnauthorized();
@@ -281,7 +281,7 @@ describe("createRequest — afterResponse hooks", () => {
     // 401 is not declared on the pact, so the request throws — but the
     // afterResponse hook still runs and is what observes the failure.
     await expect(
-      request(UserPacts.get, { params: { id: "1" } }),
+      client.request(UserPacts.get, { params: { id: "1" } }),
     ).rejects.toBeInstanceOf(UnexpectedStatusError);
 
     expect(onUnauthorized).toHaveBeenCalledOnce();
@@ -290,7 +290,7 @@ describe("createRequest — afterResponse hooks", () => {
   it("can replace the response object returned to the client", async () => {
     makeFetch({ id: "1", name: "Alice" });
 
-    const request = createRequest("https://api.test", {
+    const client = createClient("https://api.test", {
       afterResponse: [
         (_req, res) =>
           new Response(res.body, {
@@ -304,7 +304,7 @@ describe("createRequest — afterResponse hooks", () => {
     });
 
     // the hook replaces the response — the request should still succeed
-    const result = await request(UserPacts.get, { params: { id: "1" } });
+    const result = await client.request(UserPacts.get, { params: { id: "1" } });
     expect(result).toEqual({ status: 200, body: { id: "1", name: "Alice" } });
   });
 
@@ -312,7 +312,7 @@ describe("createRequest — afterResponse hooks", () => {
     makeFetch({ id: "1", name: "Alice" });
     const order: string[] = [];
 
-    const request = createRequest("https://api.test", {
+    const client = createClient("https://api.test", {
       afterResponse: [
         () => {
           order.push("first");
@@ -323,7 +323,7 @@ describe("createRequest — afterResponse hooks", () => {
       ],
     });
 
-    await request(UserPacts.get, { params: { id: "1" } });
+    await client.request(UserPacts.get, { params: { id: "1" } });
 
     expect(order).toEqual(["first", "second"]);
   });

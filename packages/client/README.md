@@ -16,17 +16,17 @@ npm install zod    # or valibot, arktype, etc.
 
 ## Setup
 
-Create a request function bound to a base URL. You typically do this once and export it for use across your app.
+Create a client bound to a base URL, then call its `request` method. You typically do this once and export it for use across your app.
 
 ```ts
-import { createRequest } from "@routepact/client";
+import { createClient } from "@routepact/client";
 
-export const request = createRequest("https://api.example.com");
+export const client = createClient("https://api.example.com");
 ```
 
 ## Making requests
 
-Pass a pact to `request`. TypeScript infers everything from the pact - what options are required, whether `params`, `payload`, or `query` are needed, and the return type.
+Pass a pact to `client.request`. TypeScript infers everything from the pact - what options are required, whether `params`, `payload`, or `query` are needed, and the return type.
 
 The result is always `{ status, body }` — a discriminated union over the statuses declared in the pact's `response` map. Narrow on `status` to reach the matching, validated `body`:
 
@@ -34,7 +34,7 @@ The result is always `{ status, body }` — a discriminated union over the statu
 import { PostPacts } from "../shared/pacts/post.pact";
 
 // GET /posts/:id — response: { 200: Post, 404: { error: string } }
-const res = await request(PostPacts.getById, { params: { id: "abc" } });
+const res = await client.request(PostPacts.getById, { params: { id: "abc" } });
 // res: { status: 200; body: Post } | { status: 404; body: { error: string } }
 if (res.status === 200) {
   console.log(res.body.title); // body is Post here
@@ -43,24 +43,24 @@ if (res.status === 200) {
 }
 
 // GET /posts — when only one status is declared, body is directly accessible
-const list = await request(PostPacts.list);
+const list = await client.request(PostPacts.list);
 // list: { status: 200; body: { items: ...; total: number } }
 list.body.items;
 
 // POST /posts - payload is required, typed from the request schema
-const created = await request(PostPacts.create, {
+const created = await client.request(PostPacts.create, {
   payload: { title: "Hello", body: "World" },
 });
 // created: { status: 201; body: Post }
 
 // PATCH /posts/:id - both params and payload
-const updated = await request(PostPacts.update, {
+const updated = await client.request(PostPacts.update, {
   params: { id: "abc" },
   payload: { title: "Updated title" },
 });
 
 // DELETE /posts/:id — response: { 204: null }
-const removed = await request(PostPacts.delete, { params: { id: "abc" } });
+const removed = await client.request(PostPacts.delete, { params: { id: "abc" } });
 // removed: { status: 204; body: undefined }
 ```
 
@@ -70,7 +70,7 @@ Query parameters are typed from the pact's `query` schema. If the schema has req
 
 ```ts
 // pact defined with: query: z.object({ page: z.string().optional(), sort: z.string() })
-const posts = await request(PostPacts.list, {
+const posts = await client.request(PostPacts.list, {
   query: { sort: "createdAt", page: "2" },
 });
 // -> GET /posts?sort=createdAt&page=2
@@ -80,16 +80,16 @@ If the pact has no `query` schema, `query` accepts `never` and TypeScript will p
 
 ## Config
 
-Pass a `RequestConfig` object as the second argument to `createRequest`. It accepts `fetchInit`, `beforeRequest` hooks, and `afterResponse` hooks — all optional and composable.
+Pass a `RequestConfig` object as the second argument to `createClient`. It accepts `fetchInit`, `beforeRequest` hooks, and `afterResponse` hooks — all optional and composable.
 
 ### `fetchInit`
 
 Any standard `RequestInit` field (except `method`, `body`, and `headers` which are managed internally) is forwarded to every `fetch` call. This is the right place for `credentials`, `mode`, `cache`, `signal`, etc.
 
 ```ts
-import { createRequest } from "@routepact/client";
+import { createClient } from "@routepact/client";
 
-export const request = createRequest("https://api.example.com", {
+export const client = createClient("https://api.example.com", {
   fetchInit: {
     credentials: "include",             // send cookies on every request
     signal: AbortSignal.timeout(30_000), // 30 s timeout
@@ -102,7 +102,7 @@ export const request = createRequest("https://api.example.com", {
 `beforeRequest` and `afterResponse` hook arrays run logic around each fetch. This is the place to add auth headers, log errors, or handle token refresh.
 
 ```ts
-export const request = createRequest("https://api.example.com", {
+export const client = createClient("https://api.example.com", {
   fetchInit: { credentials: "include" },
   beforeRequest: [
     (req) =>
@@ -130,7 +130,7 @@ Both hook types support async functions. A `beforeRequest` hook can return a new
 The client looks up the schema for the **actual** HTTP status it received and validates the body against it. This means declared error statuses (e.g. a `404`) come back as a normal, typed result — the client does **not** throw on non-2xx responses:
 
 ```ts
-const res = await request(PostPacts.getById, { params: { id: "abc" } });
+const res = await client.request(PostPacts.getById, { params: { id: "abc" } });
 if (res.status === 404) {
   // res.body is the validated 404 schema — handled, not thrown
 }
@@ -145,7 +145,7 @@ Two things are thrown instead:
 import { ClientValidationError, UnexpectedStatusError } from "@routepact/client";
 
 try {
-  const res = await request(PostPacts.getById, { params: { id: "abc" } });
+  const res = await client.request(PostPacts.getById, { params: { id: "abc" } });
   // ... narrow on res.status ...
 } catch (error) {
   if (error instanceof ClientValidationError) {
@@ -160,18 +160,18 @@ try {
 
 ## Multiple API instances
 
-You can create multiple request functions pointing to different APIs:
+You can create multiple clients pointing to different APIs:
 
 ```ts
-export const internalRequest = createRequest("https://internal.example.com", {
+export const internalApi = createClient("https://internal.example.com", {
   beforeRequest: [(req) => req.headers.set("X-Internal", "1")],
 });
-export const externalRequest = createRequest("https://api.partner.com");
+export const externalApi = createClient("https://api.partner.com");
 ```
 
 ## Server-Sent Events (SSE)
 
-For SSE routes (marked with `sse: true` in the pact), use `createSSESubscription` instead of `createRequest`. It opens an `EventSource` connection, validates each incoming event against the pact's `events` schema, and returns a cleanup function that closes the stream.
+For SSE routes (marked with `sse: true` in the pact), use `createSSESubscription` instead of `createClient`. It opens an `EventSource` connection, validates each incoming event against the pact's `events` schema, and returns a cleanup function that closes the stream.
 
 ```ts
 import { createSSESubscription } from "@routepact/client";
@@ -212,15 +212,17 @@ const close = createSSESubscription(
 
 ## API reference
 
-### `createRequest(baseUrl, config?)`
+### `createClient(baseUrl, config?)`
 
-Returns an async function with the signature:
+Returns a client object with a `request` method:
 
 ```ts
-<TPact extends AnyPactRoute>(
-  pact: TPact,
-  options?: ClientRequestOptions<TPact>,
-) => Promise<RouteClientResult<TPact>>;
+{
+  request: <TPact extends AnyPactRoute>(
+    pact: TPact,
+    options?: ClientRequestOptions<TPact>,
+  ) => Promise<RouteClientResult<TPact>>;
+}
 ```
 
 - `pact` - a pact created with `definePact` from `@routepact/core`
@@ -244,9 +246,9 @@ interface RequestConfig {
 
 | Export                             | Description                                                                                          |
 | ---------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `createRequest(baseUrl, config?)`  | Creates a typed request function bound to a base URL with optional config                            |
+| `createClient(baseUrl, config?)`   | Creates a typed client bound to a base URL with optional config — exposes a `request` method         |
 | `createSSESubscription(...)`       | Opens a typed `EventSource` subscription for an SSE pact route — returns a cleanup `() => void`     |
 | `ClientRequestOptions<TPact>`      | Options accepted by the request function — `params`, `payload`, `query`                              |
-| `RequestConfig`                    | Config for `createRequest` — `fetchInit`, `beforeRequest`, and `afterResponse`                       |
+| `RequestConfig`                    | Config for `createClient` — `fetchInit`, `beforeRequest`, and `afterResponse`                        |
 | `ClientValidationError`            | Thrown when response or payload validation fails — has `field` and `cause: StandardSchemaV1.Issue[]` |
 | `UnexpectedStatusError`            | Thrown when the response status isn't declared in the pact's `response` map — has `status` and parsed `body` |
