@@ -17,7 +17,9 @@ export function createRouter<TPact extends AnyPact>(pact: TPact) {
 }
 
 export function defineMiddleware<
+  // biome-ignore lint/suspicious/noConfusingVoidType: is function
   TAdds extends object | void = void,
+  // biome-ignore lint/complexity/noBannedTypes: default to empty object
   TRequirements extends MiddlewareRequirements = {},
 >(
   fn: (

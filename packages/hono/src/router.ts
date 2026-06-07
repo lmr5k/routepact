@@ -145,9 +145,7 @@ export function toHonoRouter(
                 const extensions = c.get(ROUTEPACT_EXTENSIONS) ?? {};
 
                 const sendEvent = async (data: unknown) => {
-                  const value = route.response
-                    ? await validateResponse(route.response, data)
-                    : data;
+                  const value = await validateResponse(route.events, data);
                   await stream.writeSSE({ data: JSON.stringify(value) });
                 };
 
@@ -188,17 +186,17 @@ export function toHonoRouter(
                 return c.body(null, 204);
               }
 
-              const { status = 200, body: responseBody } = handlerResult as {
-                status?: StatusCode;
+              const { status, body: responseBody } = handlerResult as {
+                status: StatusCode;
                 body: unknown;
               };
 
-              if (route.response && responseBody !== undefined) {
-                const value = await validateResponse(
-                  route.response,
-                  responseBody,
-                );
-                return c.json(value, status as ContentfulStatusCode);
+              if (responseBody !== undefined && route.response) {
+                const schema = route.response[status];
+                if (schema) {
+                  const value = await validateResponse(schema, responseBody);
+                  return c.json(value, status as ContentfulStatusCode);
+                }
               }
 
               if (responseBody !== undefined) {

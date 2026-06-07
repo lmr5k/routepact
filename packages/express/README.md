@@ -31,13 +31,13 @@ const PostPacts = definePact({
   getById: {
     method: "get",
     path: "/posts/:id",
-    response: z.object({ id: z.string(), title: z.string() }),
+    response: { 200: z.object({ id: z.string(), title: z.string() }) },
   },
   create: {
     method: "post",
     path: "/posts",
     request: z.object({ title: z.string() }),
-    response: z.object({ id: z.string(), title: z.string() }),
+    response: { 201: z.object({ id: z.string(), title: z.string() }) },
   },
 });
 
@@ -66,16 +66,21 @@ Converts a `BuiltRouter` into an Express `Router` that can be mounted with `app.
 
 ### Handler return value
 
-Return `{ status, body }` from the handler. When a `response` schema is defined on the pact, `body` is validated before sending. Return `{ status: 204, body: undefined }` to send an empty response.
+Return `{ status, body }` from the handler. `status` must be one of the codes declared in the pact's `response` map, and `body` is typed to — and validated against — that status's schema. The return type is a discriminated union over the declared statuses, so TypeScript checks that each `body` matches its `status`. For a status declared as `null` (no body), return just `{ status }`.
 
 ```ts
-route.handler(() => ({ status: 200, body: { id: "1", title: "Hello" } }))
-route.handler(() => ({ status: 204, body: undefined }))
+// response: { 200: Post, 404: z.object({ error: z.string() }), 204: null }
+route.handler(({ params }) =>
+  exists(params.id)
+    ? { status: 200, body: { id: params.id, title: "Hello" } }
+    : { status: 404, body: { error: "not found" } },
+)
+route.handler(() => ({ status: 204 })) // 204 declared as null — no body
 ```
 
 ### Server-Sent Events (SSE)
 
-Mark a pact route with `sse: true` to create a streaming endpoint. The handler receives a `sendEvent` function instead of returning `{ status, body }` — call it one or more times to push typed events to the client. A discriminated union is the natural response schema for SSE, letting you send different event shapes in a single stream:
+Mark a pact route with `sse: true` to create a streaming endpoint. SSE routes declare an `events` schema (not `response`). The handler receives a `sendEvent` function instead of returning `{ status, body }` — call it one or more times to push typed events to the client. A discriminated union is the natural `events` schema, letting you send different event shapes in a single stream:
 
 ```ts
 const EventPacts = definePact({
@@ -83,7 +88,7 @@ const EventPacts = definePact({
     method: "get",
     path: "/events/:roomId",
     sse: true,
-    response: z.discriminatedUnion("type", [
+    events: z.discriminatedUnion("type", [
       z.object({ type: z.literal("message"), text: z.string() }),
       z.object({ type: z.literal("ping"), timestamp: z.number() }),
     ]),
@@ -105,7 +110,7 @@ app.use(toExpressRouter(built));
 app.listen(3000);
 ```
 
-- Each `sendEvent` call validates the data against the `response` schema and writes a `data: ...\n\n` SSE frame
+- Each `sendEvent` call validates the data against the `events` schema and writes a `data: ...\n\n` SSE frame
 - `Content-Type: text/event-stream`, `Cache-Control: no-cache`, and `Connection: keep-alive` are set automatically
 - Middleware (router-level and route-level) runs normally before the handler
 - The handler return type is `void` — do not return `{ status, body }` for SSE routes
@@ -340,7 +345,7 @@ Request and response validation is applied automatically when a pact has the cor
 
 **Request validation** — if the pact has a `request` schema (for `POST`/`PATCH`/`PUT`) or a `query` schema, the incoming data is validated before the handler runs. On failure, `next(error)` is called with a `RequestValidationError` (status 400).
 
-**Response validation** — if the pact has a `response` schema, the return value of the handler is validated before it is sent. On failure, `next(error)` is called with a `ResponseValidationError` (status 500).
+**Response validation** — the handler's `body` is validated against the schema for the status it returned. A status mapped to `null` (or returned with no body) skips validation. On failure, `next(error)` is called with a `ResponseValidationError` (status 500).
 
 Register an error handler in your Express app to format validation errors:
 

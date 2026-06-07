@@ -12,3 +12,17 @@ export class ClientValidationError extends Error {
     this.cause = cause;
   }
 }
+
+export class UnexpectedStatusError extends Error {
+  readonly status: number;
+  readonly body: unknown;
+
+  constructor(status: number, body: unknown) {
+    super(
+      `Unexpected response status ${status}: not declared in the route's response map`,
+    );
+    this.name = "UnexpectedStatusError";
+    this.status = status;
+    this.body = body;
+  }
+}

@@ -14,7 +14,7 @@ const getPact = definePact({
   get: {
     path: "/users",
     method: "get",
-    response: z.object({ id: z.string(), name: z.string() }),
+    response: { 200: z.object({ id: z.string(), name: z.string() }) },
   },
 });
 
@@ -22,7 +22,7 @@ const getWithParamsPact = definePact({
   getById: {
     path: "/users/:id",
     method: "get",
-    response: z.object({ id: z.string(), name: z.string() }),
+    response: { 200: z.object({ id: z.string(), name: z.string() }) },
   },
 });
 
@@ -31,8 +31,28 @@ const postPact = definePact({
     path: "/users",
     method: "post",
     request: z.object({ name: z.string() }),
-    response: z.object({ id: z.string(), name: z.string() }),
+    response: { 201: z.object({ id: z.string(), name: z.string() }) },
     query: z.object({ dry: z.string().optional() }),
+  },
+});
+
+const multiStatusPact = definePact({
+  getById: {
+    path: "/users/:id",
+    method: "get",
+    response: {
+      200: z.object({ id: z.string(), name: z.string() }),
+      404: z.object({ error: z.string() }),
+    },
+  },
+});
+
+const ssePact = definePact({
+  stream: {
+    path: "/stream/:id",
+    method: "get",
+    sse: true,
+    events: z.object({ message: z.string() }),
   },
 });
 
@@ -164,7 +184,7 @@ const spaceWithParamsPact = definePact({
   getSpace: {
     path: "/space/:spaceId",
     method: "get",
-    response: z.object({ id: z.string() }),
+    response: { 200: z.object({ id: z.string() }) },
   },
 });
 
@@ -240,6 +260,76 @@ describe("RouteResponse", () => {
       id: string;
       name: string;
     }>();
+  });
+
+  it("unions every status body when multiple statuses are defined", () => {
+    expectTypeOf<
+      RouteResponse<(typeof multiStatusPact)["getById"]>
+    >().toEqualTypeOf<{ id: string; name: string } | { error: string }>();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Multi-status handler return type
+// ---------------------------------------------------------------------------
+
+describe("handler return - multi-status", () => {
+  it("accepts a body matching the schema for the returned status", () => {
+    createRouter(multiStatusPact).routes({
+      getById: (route) =>
+        route.handler(() => ({
+          status: 200,
+          body: { id: "1", name: "Alice" },
+        })),
+    });
+
+    createRouter(multiStatusPact).routes({
+      getById: (route) =>
+        route.handler(() => ({ status: 404, body: { error: "missing" } })),
+    });
+  });
+
+  it("rejects a body that does not match the returned status schema", () => {
+    createRouter(multiStatusPact).routes({
+      getById: (route) =>
+        // @ts-expect-error 200 requires { id, name }, not the 404 shape
+        route.handler(() => ({ status: 200, body: { error: "missing" } })),
+    });
+  });
+
+  it("rejects a status that is not declared in the response map", () => {
+    createRouter(multiStatusPact).routes({
+      getById: (route) =>
+        // @ts-expect-error 500 is not a declared status
+        route.handler(() => ({ status: 500, body: { error: "boom" } })),
+    });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// SSE handler context - sendEvent
+// ---------------------------------------------------------------------------
+
+describe("handler context - sendEvent", () => {
+  it("types sendEvent data from the events schema", () => {
+    createRouter(ssePact).routes({
+      stream: (route) =>
+        route.handler((ctx) => {
+          expectTypeOf(ctx.sendEvent).parameter(0).toEqualTypeOf<{
+            message: string;
+          }>();
+        }),
+    });
+  });
+
+  it("sendEvent is never on a non-sse route", () => {
+    createRouter(getPact).routes({
+      get: (route) =>
+        route.handler((ctx) => {
+          expectTypeOf(ctx.sendEvent).toBeNever();
+          return { status: 200, body: { id: "1", name: "Alice" } };
+        }),
+    });
   });
 });
 

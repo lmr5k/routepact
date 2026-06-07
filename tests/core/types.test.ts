@@ -6,6 +6,9 @@ import {
   type HasParams,
   type PayloadOption,
   type QueryOption,
+  type RouteClientResult,
+  type RouteEvent,
+  type RouteHandlerResult,
   type RouteOptionsRequired,
   type RouteParams,
   type RouteQuery,
@@ -21,6 +24,7 @@ const getPact = definePact({
   get: {
     path: "/users",
     method: "get",
+    response: { 200: z.object({ ok: z.boolean() }) },
   },
 });
 
@@ -28,7 +32,7 @@ const getWithParamsPact = definePact({
   getById: {
     path: "/users/:id",
     method: "get",
-    response: z.object({ id: z.string(), name: z.string() }),
+    response: { 200: z.object({ id: z.string(), name: z.string() }) },
   },
 });
 
@@ -36,6 +40,7 @@ const getWithMultiParamsPact = definePact({
   getByOrgAndUser: {
     path: "/orgs/:orgId/users/:userId",
     method: "get",
+    response: { 200: z.object({ ok: z.boolean() }) },
   },
 });
 
@@ -44,7 +49,7 @@ const postPact = definePact({
     path: "/users",
     method: "post",
     request: z.object({ name: z.string(), email: z.string() }),
-    response: z.object({ id: z.string(), name: z.string() }),
+    response: { 200: z.object({ id: z.string(), name: z.string() }) },
   },
 });
 
@@ -56,6 +61,38 @@ const getWithQueryPact = definePact({
       page: z.string().optional(),
       sort: z.string(),
     }),
+    response: { 200: z.object({ ok: z.boolean() }) },
+  },
+});
+
+const multiStatusPact = definePact({
+  getById: {
+    path: "/users/:id",
+    method: "get",
+    response: {
+      200: z.object({ id: z.string(), name: z.string() }),
+      404: z.object({ error: z.string() }),
+    },
+  },
+});
+
+const nullStatusPact = definePact({
+  remove: {
+    path: "/users/:id",
+    method: "delete",
+    response: {
+      200: z.object({ id: z.string() }),
+      204: null,
+    },
+  },
+});
+
+const ssePact = definePact({
+  stream: {
+    path: "/stream/:id",
+    method: "get",
+    sse: true,
+    events: z.object({ message: z.string() }),
   },
 });
 
@@ -67,6 +104,7 @@ const getWithOptionalQueryPact = definePact({
       page: z.string().optional(),
       limit: z.string().optional(),
     }),
+    response: { 200: z.object({ ok: z.boolean() }) },
   },
 });
 
@@ -138,8 +176,83 @@ describe("PactResponse", () => {
     }>();
   });
 
-  it("is never when no response schema", () => {
-    expectTypeOf<RouteResponse<(typeof getPact)["get"]>>().toBeNever();
+  it("is never for an sse route, which declares events not responses", () => {
+    expectTypeOf<RouteResponse<(typeof ssePact)["stream"]>>().toBeNever();
+  });
+
+  it("unions the bodies of every status when multiple are defined", () => {
+    expectTypeOf<
+      RouteResponse<(typeof multiStatusPact)["getById"]>
+    >().toEqualTypeOf<{ id: string; name: string } | { error: string }>();
+  });
+});
+
+describe("RouteHandlerResult", () => {
+  it("is a single status/body pair for a single-status response", () => {
+    expectTypeOf<
+      RouteHandlerResult<(typeof getWithParamsPact)["getById"]>
+    >().toEqualTypeOf<{
+      status: 200;
+      body: { id: string; name: string };
+    }>();
+  });
+
+  it("is a discriminated union keyed by status for multiple statuses", () => {
+    expectTypeOf<
+      RouteHandlerResult<(typeof multiStatusPact)["getById"]>
+    >().toEqualTypeOf<
+      | { status: 200; body: { id: string; name: string } }
+      | { status: 404; body: { error: string } }
+    >();
+  });
+
+  it("is void for an sse route", () => {
+    expectTypeOf<
+      RouteHandlerResult<(typeof ssePact)["stream"]>
+    >().toEqualTypeOf<void>();
+  });
+
+  it("makes the body optional for a status declared as null", () => {
+    expectTypeOf<
+      RouteHandlerResult<(typeof nullStatusPact)["remove"]>
+    >().toEqualTypeOf<
+      { status: 200; body: { id: string } } | { status: 204; body?: undefined }
+    >();
+  });
+});
+
+describe("RouteClientResult", () => {
+  it("is a discriminated union keyed by the received status", () => {
+    expectTypeOf<
+      RouteClientResult<(typeof multiStatusPact)["getById"]>
+    >().toEqualTypeOf<
+      | { status: 200; body: { id: string; name: string } }
+      | { status: 404; body: { error: string } }
+    >();
+  });
+
+  it("has an undefined body for a status declared as null", () => {
+    expectTypeOf<
+      RouteClientResult<(typeof nullStatusPact)["remove"]>
+    >().toEqualTypeOf<
+      { status: 200; body: { id: string } } | { status: 204; body: undefined }
+    >();
+  });
+
+  it("is never for an sse route", () => {
+    expectTypeOf<RouteClientResult<(typeof ssePact)["stream"]>>().toBeNever();
+  });
+});
+
+describe("RouteEvent", () => {
+  it("infers the event type from the events schema", () => {
+    expectTypeOf<RouteEvent<(typeof ssePact)["stream"]>>().toEqualTypeOf<{
+      message: string;
+    }>();
+  });
+
+  it("is never when no events schema is defined", () => {
+    expectTypeOf<RouteEvent<(typeof getPact)["get"]>>().toBeNever();
   });
 });
 
@@ -249,18 +362,63 @@ describe("RouteOptionsRequired", () => {
 
 describe("AnyRoutePact assignability", () => {
   it("accepts a pact with all schemas", () => {
-    expectTypeOf(postPact["create"]).toExtend<AnyPactRoute>();
+    expectTypeOf(postPact.create).toExtend<AnyPactRoute>();
   });
 
-  it("accepts a pact with no schemas", () => {
-    expectTypeOf(getPact["get"]).toExtend<AnyPactRoute>();
+  it("accepts a minimal pact with only a response", () => {
+    expectTypeOf(getPact.get).toExtend<AnyPactRoute>();
   });
 
-  it("accepts a pact with only response", () => {
-    expectTypeOf(getWithParamsPact["getById"]).toExtend<AnyPactRoute>();
+  it("accepts a pact with params and a response", () => {
+    expectTypeOf(getWithParamsPact.getById).toExtend<AnyPactRoute>();
   });
 
-  it("accepts a pact with only query", () => {
-    expectTypeOf(getWithQueryPact["search"]).toExtend<AnyPactRoute>();
+  it("accepts a pact with a query and a response", () => {
+    expectTypeOf(getWithQueryPact.search).toExtend<AnyPactRoute>();
+  });
+
+  it("accepts an sse pact with events", () => {
+    expectTypeOf(ssePact.stream).toExtend<AnyPactRoute>();
+  });
+});
+
+// --- Route shape discrimination -----------------------------------------------
+
+const okSchema = z.object({ ok: z.boolean() });
+const eventSchema = z.object({ message: z.string() });
+
+describe("route shape discrimination", () => {
+  it("rejects a non-sse route with no response", () => {
+    expectTypeOf<{
+      path: "/x";
+      method: "get";
+    }>().not.toExtend<AnyPactRoute>();
+  });
+
+  it("rejects a non-sse route that declares events", () => {
+    expectTypeOf<{
+      path: "/x";
+      method: "get";
+      response: { 200: typeof okSchema };
+      events: typeof eventSchema;
+    }>().not.toExtend<AnyPactRoute>();
+  });
+
+  it("rejects an sse route that declares a response", () => {
+    expectTypeOf<{
+      path: "/x";
+      method: "get";
+      sse: true;
+      events: typeof eventSchema;
+      response: { 200: typeof okSchema };
+    }>().not.toExtend<AnyPactRoute>();
+  });
+
+  it("rejects an sse route with no events", () => {
+    expectTypeOf<{
+      path: "/x";
+      method: "get";
+      sse: true;
+    }>().not.toExtend<AnyPactRoute>();
   });
 });

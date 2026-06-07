@@ -11,23 +11,46 @@ export type QueryParam = Record<string, string | number | boolean | undefined>;
 
 // --- Pact definition ------------------------------------------------------
 
-export type AnyRouteValidation = {
-  response?: StandardSchemaObject;
+// A `null` entry declares a status that carries no body (e.g. 204), so the
+// adapters skip validation and send an empty response for it.
+export type ResponseSchemaMap = { [S: number]: StandardSchemaObject | null };
+
+// Request/query validation is shared by every route regardless of transport.
+export type BaseRouteValidation = {
   request?: StandardSchemaObject;
   query?: StandardSchemaObject;
 };
 
-export type PactRoute<
+// A standard request/response route must declare its responses (use a `null`
+// entry for a status that carries no body). It cannot declare SSE `events`.
+export type HttpPactRoute<
   TPath extends string,
   TMethod extends HttpMethod,
-  TValidation extends AnyRouteValidation,
-> = {
+> = BaseRouteValidation & {
   path: TPath;
   method: TMethod;
-  sse?: boolean;
-} & TValidation;
+  sse?: false;
+  response: ResponseSchemaMap;
+  events?: never;
+};
 
-export type AnyPactRoute = PactRoute<string, HttpMethod, AnyRouteValidation>;
+// An SSE route must declare its `events` schema and cannot declare `response`.
+export type SsePactRoute<
+  TPath extends string,
+  TMethod extends HttpMethod,
+> = BaseRouteValidation & {
+  path: TPath;
+  method: TMethod;
+  sse: true;
+  events: StandardSchemaObject;
+  response?: never;
+};
+
+export type PactRoute<TPath extends string, TMethod extends HttpMethod> =
+  | HttpPactRoute<TPath, TMethod>
+  | SsePactRoute<TPath, TMethod>;
+
+export type AnyPactRoute = PactRoute<string, HttpMethod>;
 
 export type AnyPact = Record<string, AnyPactRoute>;
 
@@ -104,8 +127,8 @@ export type HandlerContext<
   query: RouteQuery<TRoute>;
   body: RouteRequest<TRoute>;
   extensions: TExtensions;
-  sendEvent: TRoute["sse"] extends true
-    ? (data: RouteResponse<TRoute>) => void | Promise<void>
+  sendEvent: [TRoute] extends [{ sse: true }]
+    ? (data: RouteEvent<TRoute>) => void | Promise<void>
     : never;
 } & TFrameworkCtx;
 
@@ -181,21 +204,52 @@ export type RouteInputQuery<TPact extends AnyPactRoute> =
     ? StandardSchemaV1.InferInput<TPact["query"]>
     : Record<never, never>;
 
-export type RouteResponse<
-  TPact extends AnyPactRoute,
-  TFallback = never,
-> = TPact["response"] extends StandardSchemaObject
-  ? StandardSchemaV1.InferOutput<TPact["response"]>
-  : TFallback;
+export type RouteResponse<TPact extends AnyPactRoute> = TPact extends {
+  response: ResponseSchemaMap;
+}
+  ? {
+      [Status in keyof TPact["response"]]: TPact["response"][Status] extends StandardSchemaObject
+        ? StandardSchemaV1.InferOutput<TPact["response"][Status]>
+        : undefined;
+    }[keyof TPact["response"]]
+  : never;
 
-export type RouteHandlerResult<TPact extends AnyPactRoute> =
-  TPact["sse"] extends true
-    ? // biome-ignore lint/suspicious/noConfusingVoidType: this is a function return type
-      void
-    : {
-        status: number;
-        body: RouteResponse<TPact, undefined>;
-      };
+export type RouteEvent<TPact extends AnyPactRoute> = TPact extends {
+  events: StandardSchemaObject;
+}
+  ? StandardSchemaV1.InferOutput<TPact["events"]>
+  : never;
+
+export type RouteHandlerResult<TPact extends AnyPactRoute> = TPact extends {
+  sse: true;
+}
+  ? // biome-ignore lint/suspicious/noConfusingVoidType: this is a function return type
+    void
+  : TPact extends { response: ResponseSchemaMap }
+    ? {
+        [Status in keyof TPact["response"] &
+          number]: TPact["response"][Status] extends StandardSchemaObject
+          ? {
+              status: Status;
+              body: StandardSchemaV1.InferOutput<TPact["response"][Status]>;
+            }
+          : { status: Status; body?: undefined };
+      }[keyof TPact["response"] & number]
+    : never;
+
+export type RouteClientResult<TPact extends AnyPactRoute> = TPact extends {
+  response: ResponseSchemaMap;
+}
+  ? {
+      [Status in keyof TPact["response"] &
+        number]: TPact["response"][Status] extends StandardSchemaObject
+        ? {
+            status: Status;
+            body: StandardSchemaV1.InferOutput<TPact["response"][Status]>;
+          }
+        : { status: Status; body: undefined };
+    }[keyof TPact["response"] & number]
+  : never;
 
 // --- Route options (params / payload / query) for clients -----------------------------
 

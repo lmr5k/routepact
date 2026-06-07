@@ -11,7 +11,7 @@ const GetUserPacts = definePact({
   getById: {
     path: "/users/:id",
     method: "get",
-    response: z.object({ name: z.string() }),
+    response: { 200: z.object({ name: z.string() }) },
   },
 });
 
@@ -25,7 +25,20 @@ const SsePacts = definePact({
     path: "/stream/:id",
     method: "get",
     sse: true,
-    response: SseEventSchema,
+    events: SseEventSchema,
+  },
+});
+
+// Single route that can answer with one of several status codes, each with its
+// own response schema — used to exercise per-status response validation.
+const MultiStatusPacts = definePact({
+  getById: {
+    path: "/users/:id",
+    method: "get",
+    response: {
+      200: z.object({ name: z.string() }),
+      404: z.object({ error: z.string() }),
+    },
   },
 });
 
@@ -34,6 +47,7 @@ const CreateUserPacts = definePact({
     path: "/users",
     method: "post",
     request: z.object({ name: z.string() }),
+    response: { 201: null, 204: null },
   },
 });
 
@@ -42,7 +56,7 @@ const SearchUsersPacts = definePact({
     path: "/users/search",
     method: "get",
     query: z.object({ q: z.string() }),
-    response: z.object({ name: z.string() }),
+    response: { 200: z.object({ name: z.string() }) },
   },
 });
 
@@ -51,12 +65,12 @@ const DupPacts = definePact({
   a: {
     path: "/users/:id",
     method: "get",
-    response: z.object({ name: z.string() }),
+    response: { 200: z.object({ name: z.string() }) },
   },
   b: {
     path: "/users/:id",
     method: "get",
-    response: z.object({ name: z.string() }),
+    response: { 200: z.object({ name: z.string() }) },
   },
 });
 
@@ -75,12 +89,12 @@ const asyncResponseSchema = {
   },
 };
 
-// biome-ignore lint/suspicious/noExplicitAny: custom async schema for testing purposes
 const AsyncResponsePacts = definePact({
   getById: {
     path: "/users/:id",
     method: "get",
-    response: asyncResponseSchema as any,
+    // biome-ignore lint/suspicious/noExplicitAny: custom async schema for testing purposes
+    response: { 200: asyncResponseSchema as any },
   },
 });
 
@@ -89,12 +103,13 @@ const GetAndPatchUserPacts = definePact({
   get: {
     path: "/users/:id",
     method: "get",
-    response: z.object({ name: z.string() }),
+    response: { 200: z.object({ name: z.string() }) },
   },
   update: {
     path: "/users/:id",
     method: "patch",
     request: z.object({ name: z.string() }),
+    response: { 204: null },
   },
 });
 
@@ -131,15 +146,15 @@ describe("toHonoRouter - HTTP requests", () => {
     expect(await res.json()).toEqual({ name: "user" });
   });
 
-  it("responds with a custom status code", async () => {
-    const built = createRouter(GetUserPacts).routes({
+  it("responds with a non-200 status defined in the response map", async () => {
+    const built = createRouter(MultiStatusPacts).routes({
       getById: (route) =>
-        route.handler(() => ({ status: 201, body: { name: "created" } })),
+        route.handler(() => ({ status: 404, body: { error: "not found" } })),
     });
 
     const res = await toHonoRouter(built).request("/users/1");
-    expect(res.status).toBe(201);
-    expect(await res.json()).toEqual({ name: "created" });
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ error: "not found" });
   });
 
   it("responds 404 for unregistered paths", async () => {
@@ -832,6 +847,105 @@ describe("toHonoRouter - response validation", () => {
 
     const res = await app.request("/users/1");
     expect(res.status).toBe(500);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Multi-status responses
+// ---------------------------------------------------------------------------
+
+describe("toHonoRouter - multi-status responses", () => {
+  it("validates the body against the schema for the returned status", async () => {
+    const built = createRouter(MultiStatusPacts).routes({
+      getById: (route) =>
+        route.handler(() => ({ status: 200, body: { name: "alice" } })),
+    });
+
+    const res = await toHonoRouter(built).request("/users/1");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ name: "alice" });
+  });
+
+  it("picks the schema matching the returned status, not just the first one", async () => {
+    const built = createRouter(MultiStatusPacts).routes({
+      getById: (route) =>
+        route.handler(() => ({ status: 404, body: { error: "missing" } })),
+    });
+
+    const res = await toHonoRouter(built).request("/users/1");
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ error: "missing" });
+  });
+
+  it("returns 500 when the body fails the schema for that specific status", async () => {
+    const built = createRouter(MultiStatusPacts).routes({
+      getById: (route) =>
+        // 404's schema expects `error`, not the 200 shape `name`
+        // biome-ignore lint/suspicious/noExplicitAny: intentionally wrong body to trigger validation failure
+        route.handler(() => ({ status: 404, body: { name: "oops" } as any })),
+    });
+
+    const app = toHonoRouter(built);
+    app.onError((err, c) => {
+      const status = (err as Error & { status?: number }).status ?? 500;
+      return c.json({ error: err.message }, status as never);
+    });
+
+    const res = await app.request("/users/1");
+    expect(res.status).toBe(500);
+  });
+
+  it("validates each status against its own schema, not any schema in the map", async () => {
+    const built = createRouter(MultiStatusPacts).routes({
+      getById: (route) =>
+        // `{ error }` is valid for 404 but must fail for status 200
+        // biome-ignore lint/suspicious/noExplicitAny: intentionally wrong body for status 200
+        route.handler(() => ({ status: 200, body: { error: "x" } as any })),
+    });
+
+    const app = toHonoRouter(built);
+    app.onError((err, c) => {
+      const status = (err as Error & { status?: number }).status ?? 500;
+      return c.json({ error: err.message }, status as never);
+    });
+
+    const res = await app.request("/users/1");
+    expect(res.status).toBe(500);
+  });
+
+  it("passes the body through unvalidated when the status has no schema", async () => {
+    const built = createRouter(GetUserPacts).routes({
+      getById: (route) =>
+        // GetUserPacts only defines a 200 schema; 503 has none
+        route.handler(() => ({
+          status: 503 as never,
+          body: { anything: true } as never,
+        })),
+    });
+
+    const res = await toHonoRouter(built).request("/users/1");
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({ anything: true });
+  });
+
+  it("sends an empty body for a status declared as null", async () => {
+    const NoContentPacts = definePact({
+      remove: {
+        path: "/users/:id",
+        method: "delete",
+        response: { 204: null },
+      },
+    });
+
+    const built = createRouter(NoContentPacts).routes({
+      remove: (route) => route.handler(() => ({ status: 204 })),
+    });
+
+    const res = await toHonoRouter(built).request("/users/1", {
+      method: "DELETE",
+    });
+    expect(res.status).toBe(204);
+    expect(await res.text()).toBe("");
   });
 });
 

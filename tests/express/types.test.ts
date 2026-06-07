@@ -14,7 +14,7 @@ const getPact = definePact({
   get: {
     path: "/users",
     method: "get",
-    response: z.object({ id: z.string(), name: z.string() }),
+    response: { 200: z.object({ id: z.string(), name: z.string() }) },
   },
 });
 
@@ -22,7 +22,7 @@ const getWithParamsPact = definePact({
   getById: {
     path: "/users/:id",
     method: "get",
-    response: z.object({ id: z.string(), name: z.string() }),
+    response: { 200: z.object({ id: z.string(), name: z.string() }) },
   },
 });
 
@@ -31,7 +31,7 @@ const postPact = definePact({
     path: "/users",
     method: "post",
     request: z.object({ name: z.string() }),
-    response: z.object({ id: z.string(), name: z.string() }),
+    response: { 201: z.object({ id: z.string(), name: z.string() }) },
     query: z.object({ dry: z.string().optional() }),
   },
 });
@@ -184,7 +184,7 @@ const spaceWithParamsPact = definePact({
   getSpace: {
     path: "/space/:spaceId",
     method: "get",
-    response: z.object({ id: z.string() }),
+    response: { 200: z.object({ id: z.string() }) },
   },
 });
 

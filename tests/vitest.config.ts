@@ -9,10 +9,7 @@ export default defineConfig({
         __dirname,
         "../packages/express/src/index.ts",
       ),
-      "@routepact/hono": resolve(
-        __dirname,
-        "../packages/hono/src/index.ts",
-      ),
+      "@routepact/hono": resolve(__dirname, "../packages/hono/src/index.ts"),
       "@routepact/client": resolve(
         __dirname,
         "../packages/client/src/index.ts",

@@ -166,9 +166,7 @@ export function toExpressRouter(
                 const extensions = req._routepact?.extensions ?? {};
 
                 const sendEvent = async (data: unknown) => {
-                  const value = route.response
-                    ? await validateResponse(route.response, data)
-                    : data;
+                  const value = await validateResponse(route.events, data);
                   res.write(`data: ${JSON.stringify(value)}\n\n`);
                 };
 
@@ -227,19 +225,21 @@ export function toExpressRouter(
                   return;
                 }
 
-                const { status = 200, body: responseBody } =
-                  handlerResult as {
-                    status?: number;
-                    body: unknown;
-                  };
+                const { status, body: responseBody } = handlerResult as {
+                  status: number;
+                  body: unknown;
+                };
 
-                if (route.response && responseBody !== undefined) {
-                  const value = await validateResponse(
-                    route.response,
-                    responseBody,
-                  );
-                  res.status(status).json(value);
-                } else if (responseBody !== undefined) {
+                if (responseBody !== undefined && route.response) {
+                  const schema = route.response[status];
+                  if (schema) {
+                    const value = await validateResponse(schema, responseBody);
+                    res.status(status).json(value);
+                    return;
+                  }
+                }
+
+                if (responseBody !== undefined) {
                   res.status(status).json(responseBody);
                 } else {
                   res.status(status).send();

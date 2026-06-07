@@ -26,26 +26,32 @@ export const request = createRequest("https://api.example.com");
 
 ## Making requests
 
-Pass a pact to `request`. TypeScript infers everything from the pact - what options are required, what the return type is, and whether `params`, `payload`, or `query` are needed.
+Pass a pact to `request`. TypeScript infers everything from the pact - what options are required, whether `params`, `payload`, or `query` are needed, and the return type.
+
+The result is always `{ status, body }` — a discriminated union over the statuses declared in the pact's `response` map. Narrow on `status` to reach the matching, validated `body`:
 
 ```ts
 import { PostPacts } from "../shared/pacts/post.pact";
 
-// GET /posts - no options needed
-const posts = await request(PostPacts.list);
-// posts: { id: string; title: string }[]
+// GET /posts/:id — response: { 200: Post, 404: { error: string } }
+const res = await request(PostPacts.getById, { params: { id: "abc" } });
+// res: { status: 200; body: Post } | { status: 404; body: { error: string } }
+if (res.status === 200) {
+  console.log(res.body.title); // body is Post here
+} else {
+  console.error(res.body.error); // body is { error: string } here
+}
 
-// GET /posts/:id - params are required
-const post = await request(PostPacts.getById, {
-  params: { id: "abc" },
-});
-// post: { id: string; title: string; body: string }
+// GET /posts — when only one status is declared, body is directly accessible
+const list = await request(PostPacts.list);
+// list: { status: 200; body: { items: ...; total: number } }
+list.body.items;
 
 // POST /posts - payload is required, typed from the request schema
 const created = await request(PostPacts.create, {
   payload: { title: "Hello", body: "World" },
 });
-// created: { id: string; title: string; body: string }
+// created: { status: 201; body: Post }
 
 // PATCH /posts/:id - both params and payload
 const updated = await request(PostPacts.update, {
@@ -53,8 +59,9 @@ const updated = await request(PostPacts.update, {
   payload: { title: "Updated title" },
 });
 
-// DELETE /posts/:id - params required, no response body
-await request(PostPacts.delete, { params: { id: "abc" } });
+// DELETE /posts/:id — response: { 204: null }
+const removed = await request(PostPacts.delete, { params: { id: "abc" } });
+// removed: { status: 204; body: undefined }
 ```
 
 ## Query parameters
@@ -118,25 +125,38 @@ export const request = createRequest("https://api.example.com", {
 
 Both hook types support async functions. A `beforeRequest` hook can return a new `Request` object to replace the outgoing request entirely, and an `afterResponse` hook can return a new `Response` to replace what the client sees.
 
-## Response validation
+## Response validation and statuses
 
-If the pact defines a `response` schema, the client validates the data before returning it. If validation fails, a `ClientValidationError` is thrown:
+The client looks up the schema for the **actual** HTTP status it received and validates the body against it. This means declared error statuses (e.g. a `404`) come back as a normal, typed result — the client does **not** throw on non-2xx responses:
 
 ```ts
-import { ClientValidationError } from "@routepact/client";
+const res = await request(PostPacts.getById, { params: { id: "abc" } });
+if (res.status === 404) {
+  // res.body is the validated 404 schema — handled, not thrown
+}
+```
+
+Two things are thrown instead:
+
+- **`ClientValidationError`** — the body for a declared status fails its schema.
+- **`UnexpectedStatusError`** — the server returned a status the pact's `response` map never declared. The contract can't describe its body, so it's surfaced as an error (carrying `.status` and the parsed JSON `.body`, or `{}` if the response wasn't valid JSON) rather than a mistyped value. This is what keeps the `{ status, body }` return type sound: every value the client returns has a declared status whose body matches.
+
+```ts
+import { ClientValidationError, UnexpectedStatusError } from "@routepact/client";
 
 try {
-  const post = await request(PostPacts.getById, {
-    params: { id: "abc" },
-  });
+  const res = await request(PostPacts.getById, { params: { id: "abc" } });
+  // ... narrow on res.status ...
 } catch (error) {
   if (error instanceof ClientValidationError) {
     console.error(error.cause); // Standard Schema issues array
+  } else if (error instanceof UnexpectedStatusError) {
+    console.error(error.status, error.body); // undeclared status + raw body
   }
 }
 ```
 
-If the pact has no response schema, the return type is `never` and no validation runs.
+> If you want to handle a status, declare it in the pact's `response` map (use `null` for a bodyless status like `204`). Anything you leave out becomes an `UnexpectedStatusError`. Note that `afterResponse` hooks still run for every response, including undeclared statuses, before this check — so you can observe e.g. a `401` in a hook even though the request itself will reject.
 
 ## Multiple API instances
 
@@ -151,7 +171,7 @@ export const externalRequest = createRequest("https://api.partner.com");
 
 ## Server-Sent Events (SSE)
 
-For SSE routes (marked with `sse: true` in the pact), use `createSSESubscription` instead of `createRequest`. It opens an `EventSource` connection, validates each incoming event against the response schema, and returns a cleanup function that closes the stream.
+For SSE routes (marked with `sse: true` in the pact), use `createSSESubscription` instead of `createRequest`. It opens an `EventSource` connection, validates each incoming event against the pact's `events` schema, and returns a cleanup function that closes the stream.
 
 ```ts
 import { createSSESubscription } from "@routepact/client";
@@ -161,7 +181,7 @@ const close = createSSESubscription(
   "https://api.example.com",
   { params: { roomId: "general" } },
   (event) => {
-    // event is fully typed from the pact's response schema
+    // event is fully typed from the pact's events schema
     if (event.type === "message") console.log(event.text);
     if (event.type === "ping") console.log("ping", event.timestamp);
   },
@@ -197,17 +217,17 @@ const close = createSSESubscription(
 Returns an async function with the signature:
 
 ```ts
-<TPact extends AnyRoutePact>(
+<TPact extends AnyPactRoute>(
   pact: TPact,
   options?: ClientRequestOptions<TPact>,
-) => Promise<PactResponse<TPact>>;
+) => Promise<RouteClientResult<TPact>>;
 ```
 
 - `pact` - a pact created with `definePact` from `@routepact/core`
 - `options.params` - required when the path contains `:param` segments
 - `options.payload` - required for `post`, `patch`, `put` when the pact has a `request` schema
 - `options.query` - typed from the pact's `query` schema; required if the schema has required fields
-- Returns `PactResponse<TPact>` - the schema's output type when a response schema is defined, `undefined` otherwise
+- Returns `RouteClientResult<TPact>` - a `{ status, body }` discriminated union over the pact's declared response statuses. Throws `ClientValidationError` if the body fails its status schema, or `UnexpectedStatusError` if the status was never declared.
 
 ### `RequestConfig`
 
@@ -229,3 +249,4 @@ interface RequestConfig {
 | `ClientRequestOptions<TPact>`      | Options accepted by the request function — `params`, `payload`, `query`                              |
 | `RequestConfig`                    | Config for `createRequest` — `fetchInit`, `beforeRequest`, and `afterResponse`                       |
 | `ClientValidationError`            | Thrown when response or payload validation fails — has `field` and `cause: StandardSchemaV1.Issue[]` |
+| `UnexpectedStatusError`            | Thrown when the response status isn't declared in the pact's `response` map — has `status` and parsed `body` |

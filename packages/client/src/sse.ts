@@ -1,9 +1,9 @@
 import {
   type AnyPactRoute,
   buildEndpointUrl,
+  type RouteEvent,
   type RouteOptions,
   type RouteOptionsRequired,
-  type RouteResponse,
 } from "@routepact/core";
 import { ClientValidationError } from "./errors.js";
 
@@ -15,12 +15,12 @@ export function createSSESubscription<
   ...[options, onEvent, onError]: RouteOptionsRequired<TPact> extends true
     ? [
         options: RouteOptions<TPact>,
-        onEvent: (event: RouteResponse<TPact>) => void,
+        onEvent: (event: RouteEvent<TPact>) => void,
         onError?: (error: unknown) => void,
       ]
     : [
         options: RouteOptions<TPact> | undefined,
-        onEvent: (event: RouteResponse<TPact>) => void,
+        onEvent: (event: RouteEvent<TPact>) => void,
         onError?: (error: unknown) => void,
       ]
 ): () => void {
@@ -30,19 +30,15 @@ export function createSSESubscription<
   source.onmessage = (event) => {
     const parsed = JSON.parse(event.data) as unknown;
 
-    if (pact.response) {
-      Promise.resolve(pact.response["~standard"].validate(parsed)).then(
-        (result) => {
-          if (result.issues) {
-            onError?.(new ClientValidationError("response", result.issues));
-          } else {
-            onEvent(result.value as RouteResponse<TPact>);
-          }
-        },
-      );
-    } else {
-      onEvent(parsed as RouteResponse<TPact>);
-    }
+    Promise.resolve(pact.events["~standard"].validate(parsed)).then(
+      (result) => {
+        if (result.issues) {
+          onError?.(new ClientValidationError("response", result.issues));
+        } else {
+          onEvent(result.value as RouteEvent<TPact>);
+        }
+      },
+    );
   };
 
   if (onError) {

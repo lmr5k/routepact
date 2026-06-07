@@ -20,7 +20,7 @@ const SsePacts = definePact({
     path: "/stream/:id",
     method: "get",
     sse: true,
-    response: SseEventSchema,
+    events: SseEventSchema,
   },
 });
 
@@ -29,7 +29,7 @@ const SseNoParamsPacts = definePact({
     path: "/notifications",
     method: "get",
     sse: true,
-    response: z.object({ message: z.string() }),
+    events: z.object({ message: z.string() }),
   },
 });
 
@@ -207,7 +207,7 @@ describe("createSSESubscription", () => {
         method: "get",
         sse: true,
         query: z.object({ room: z.string() }),
-        response: z.object({ message: z.string() }),
+        events: z.object({ message: z.string() }),
       },
     });
 

@@ -1,10 +1,10 @@
 import {
   type AnyPactRoute,
   buildEndpointUrl,
+  type RouteClientResult,
   type RouteOptionsRequired,
-  type RouteResponse,
 } from "@routepact/core";
-import { ClientValidationError } from "./errors.js";
+import { ClientValidationError, UnexpectedStatusError } from "./errors.js";
 import type { ClientRequestOptions, RequestConfig } from "./types.js";
 
 export function createRequest(baseUrl: string, config?: RequestConfig) {
@@ -13,7 +13,7 @@ export function createRequest(baseUrl: string, config?: RequestConfig) {
     ...[options]: RouteOptionsRequired<TPact> extends true
       ? [options: ClientRequestOptions<TPact>]
       : [options?: ClientRequestOptions<TPact>]
-  ): Promise<RouteResponse<TPact, undefined>> => {
+  ): Promise<RouteClientResult<TPact>> => {
     const endpoint = `${baseUrl}${buildEndpointUrl(pact, options)}`;
 
     if (pact.request && options?.payload !== undefined) {
@@ -34,9 +34,7 @@ export function createRequest(baseUrl: string, config?: RequestConfig) {
       ...config?.fetchInit,
       method: pact.method.toUpperCase(),
       headers: { "Content-Type": "application/json" },
-      ...(isBodyMethod
-        ? { body: JSON.stringify(options?.payload ?? {}) }
-        : {}),
+      ...(isBodyMethod ? { body: JSON.stringify(options?.payload ?? {}) } : {}),
     });
 
     if (config?.beforeRequest) {
@@ -53,21 +51,29 @@ export function createRequest(baseUrl: string, config?: RequestConfig) {
       }
     }
 
-    if (!response.ok) {
-      throw new Error(`HTTP error ${response.status}: ${response.statusText}`);
+    const { status } = response;
+    const schema = pact.response?.[status];
+
+    if (schema === null) {
+      return { status, body: undefined } as RouteClientResult<TPact>;
     }
 
-    const responseSchema = pact.response;
-    if (!responseSchema) {
-      return undefined as RouteResponse<TPact, undefined>;
+    if (schema === undefined) {
+      throw new UnexpectedStatusError(
+        status,
+        await response.json().catch(() => ({})),
+      );
     }
 
     const data = (await response.json()) as unknown;
-    const validationResult = await responseSchema["~standard"].validate(data);
+    const validationResult = await schema["~standard"].validate(data);
     if (validationResult.issues) {
       throw new ClientValidationError("response", validationResult.issues);
     }
 
-    return validationResult.value as RouteResponse<TPact>;
+    return {
+      status,
+      body: validationResult.value,
+    } as RouteClientResult<TPact>;
   };
 }

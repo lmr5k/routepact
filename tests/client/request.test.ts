@@ -1,4 +1,8 @@
-import { ClientValidationError, createRequest, type RequestConfig } from "@routepact/client";
+import {
+  ClientValidationError,
+  createRequest,
+  UnexpectedStatusError,
+} from "@routepact/client";
 import { definePact } from "@routepact/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import z from "zod/v4";
@@ -9,14 +13,25 @@ const UserPacts = definePact({
   get: {
     path: "/users/:id",
     method: "get",
-    response: userSchema,
+    response: {
+      200: userSchema,
+      404: z.object({ error: z.string() }),
+    },
     query: z.object({ test: z.string().optional() }),
   },
   create: {
     path: "/users",
     method: "post",
     request: z.object({ name: z.string() }),
-    response: z.object({ id: z.string(), name: z.string() }),
+    response: { 200: z.object({ id: z.string(), name: z.string() }) },
+  },
+});
+
+const NoContentPacts = definePact({
+  remove: {
+    path: "/users/:id",
+    method: "delete",
+    response: { 204: null },
   },
 });
 
@@ -38,7 +53,7 @@ afterEach(() => {
 });
 
 describe("createRequest", () => {
-  it("returns validated resource on success", async () => {
+  it("returns the status and validated body on success", async () => {
     makeFetch({ id: "1", name: "Alice" });
     const request = createRequest("https://api.test");
 
@@ -47,10 +62,10 @@ describe("createRequest", () => {
       query: {},
     });
 
-    expect(result).toEqual({ id: "1", name: "Alice" });
+    expect(result).toEqual({ status: 200, body: { id: "1", name: "Alice" } });
   });
 
-  it("throws ClientValidationError when response fails schema", async () => {
+  it("throws ClientValidationError when the body fails the status schema", async () => {
     makeFetch({ id: 999, name: "Alice" });
     const request = createRequest("https://api.test");
 
@@ -59,13 +74,47 @@ describe("createRequest", () => {
     ).rejects.toBeInstanceOf(ClientValidationError);
   });
 
-  it("throws on non-2xx HTTP response", async () => {
-    makeFetch({ message: "Not found" }, 404);
+  it("validates a declared error status against its own schema", async () => {
+    makeFetch({ error: "not found" }, 404);
+    const request = createRequest("https://api.test");
+
+    const result = await request(UserPacts.get, { params: { id: "1" } });
+
+    expect(result).toEqual({ status: 404, body: { error: "not found" } });
+  });
+
+  it("throws UnexpectedStatusError for a status not declared on the route", async () => {
+    makeFetch({ anything: "goes" }, 503);
     const request = createRequest("https://api.test");
 
     await expect(
       request(UserPacts.get, { params: { id: "1" } }),
-    ).rejects.toThrow("HTTP error 404");
+    ).rejects.toBeInstanceOf(UnexpectedStatusError);
+  });
+
+  it("attaches the status and parsed body to UnexpectedStatusError", async () => {
+    makeFetch({ anything: "goes" }, 503);
+    const request = createRequest("https://api.test");
+
+    const error = await request(UserPacts.get, { params: { id: "1" } }).catch(
+      (e) => e as UnexpectedStatusError,
+    );
+    expect(error.status).toBe(503);
+    expect(error.body).toEqual({ anything: "goes" });
+  });
+
+  it("returns no body for a status declared as null", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(null, { status: 204 })),
+    );
+    const request = createRequest("https://api.test");
+
+    const result = await request(NoContentPacts.remove, {
+      params: { id: "1" },
+    });
+
+    expect(result).toEqual({ status: 204, body: undefined });
   });
 
   it("validates payload before sending", async () => {
@@ -85,7 +134,7 @@ describe("createRequest", () => {
       payload: { name: "Bob" },
     });
 
-    expect(result).toEqual({ id: "2", name: "Bob" });
+    expect(result).toEqual({ status: 200, body: { id: "2", name: "Bob" } });
   });
 });
 
@@ -229,9 +278,11 @@ describe("createRequest — afterResponse hooks", () => {
       ],
     });
 
+    // 401 is not declared on the pact, so the request throws — but the
+    // afterResponse hook still runs and is what observes the failure.
     await expect(
       request(UserPacts.get, { params: { id: "1" } }),
-    ).rejects.toThrow("HTTP error 401");
+    ).rejects.toBeInstanceOf(UnexpectedStatusError);
 
     expect(onUnauthorized).toHaveBeenCalledOnce();
   });
@@ -254,7 +305,7 @@ describe("createRequest — afterResponse hooks", () => {
 
     // the hook replaces the response — the request should still succeed
     const result = await request(UserPacts.get, { params: { id: "1" } });
-    expect(result).toEqual({ id: "1", name: "Alice" });
+    expect(result).toEqual({ status: 200, body: { id: "1", name: "Alice" } });
   });
 
   it("runs multiple afterResponse hooks in order", async () => {

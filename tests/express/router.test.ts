@@ -17,7 +17,20 @@ const GetUserPacts = definePact({
   getById: {
     path: "/users/:id",
     method: "get",
-    response: z.object({ name: z.string() }),
+    response: { 200: z.object({ name: z.string() }) },
+  },
+});
+
+// Single route that can answer with one of several status codes, each with its
+// own response schema — used to exercise per-status response validation.
+const MultiStatusPacts = definePact({
+  getById: {
+    path: "/users/:id",
+    method: "get",
+    response: {
+      200: z.object({ name: z.string() }),
+      404: z.object({ error: z.string() }),
+    },
   },
 });
 
@@ -26,6 +39,7 @@ const CreateUserPacts = definePact({
     path: "/users",
     method: "post",
     request: z.object({ name: z.string() }),
+    response: { 201: null, 204: null },
   },
 });
 
@@ -34,7 +48,7 @@ const SearchUsersPacts = definePact({
     path: "/users/search",
     method: "get",
     query: z.object({ q: z.string() }),
-    response: z.object({ name: z.string() }),
+    response: { 200: z.object({ name: z.string() }) },
   },
 });
 
@@ -43,12 +57,12 @@ const DupPacts = definePact({
   a: {
     path: "/users/:id",
     method: "get",
-    response: z.object({ name: z.string() }),
+    response: { 200: z.object({ name: z.string() }) },
   },
   b: {
     path: "/users/:id",
     method: "get",
-    response: z.object({ name: z.string() }),
+    response: { 200: z.object({ name: z.string() }) },
   },
 });
 
@@ -71,7 +85,7 @@ const AsyncResponsePacts = definePact({
   getById: {
     path: "/users/:id",
     method: "get",
-    response: asyncResponseSchema,
+    response: { 200: asyncResponseSchema },
   },
 });
 
@@ -85,7 +99,7 @@ const SsePacts = definePact({
     path: "/stream/:id",
     method: "get",
     sse: true,
-    response: SseEventSchema,
+    events: SseEventSchema,
   },
 });
 
@@ -94,12 +108,13 @@ const GetAndPatchUserPacts = definePact({
   get: {
     path: "/users/:id",
     method: "get",
-    response: z.object({ name: z.string() }),
+    response: { 200: z.object({ name: z.string() }) },
   },
   update: {
     path: "/users/:id",
     method: "patch",
     request: z.object({ name: z.string() }),
+    response: { 204: null },
   },
 });
 
@@ -161,17 +176,17 @@ describe("toExpressRouter - HTTP requests", () => {
     expect(res.body).toEqual({ name: "user" });
   });
 
-  it("responds with a custom status code", async () => {
-    const built = createRouter(GetUserPacts).routes({
+  it("responds with a non-200 status defined in the response map", async () => {
+    const built = createRouter(MultiStatusPacts).routes({
       getById: (route) =>
-        route.handler(() => ({ status: 201, body: { name: "created" } })),
+        route.handler(() => ({ status: 404, body: { error: "not found" } })),
     });
 
     const res = await supertest(makeApp(toExpressRouter(built))).get(
       "/users/1",
     );
-    expect(res.status).toBe(201);
-    expect(res.body).toEqual({ name: "created" });
+    expect(res.status).toBe(404);
+    expect(res.body).toEqual({ error: "not found" });
   });
 
   it("responds 404 for unregistered paths", async () => {
@@ -573,12 +588,10 @@ describe("toExpressRouter - defineMiddleware with requirements", () => {
 
     const built = createRouter(GetUserPacts).routes({
       getById: (route) =>
-        route
-          .use(captureId)
-          .handler(({ extensions }) => ({
-            status: 200,
-            body: { name: extensions.capturedParamId },
-          })),
+        route.use(captureId).handler(({ extensions }) => ({
+          status: 200,
+          body: { name: extensions.capturedParamId },
+        })),
     });
 
     const res = await supertest(makeApp(toExpressRouter(built))).get(
@@ -829,6 +842,72 @@ describe("toExpressRouter - response validation", () => {
       "/users/1",
     );
     expect(res.status).toBe(500);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Multi-status responses
+// ---------------------------------------------------------------------------
+
+describe("toExpressRouter - multi-status responses", () => {
+  it("validates the body against the schema for the returned status", async () => {
+    const built = createRouter(MultiStatusPacts).routes({
+      getById: (route) =>
+        route.handler(() => ({ status: 200, body: { name: "alice" } })),
+    });
+
+    const res = await supertest(makeApp(toExpressRouter(built))).get(
+      "/users/1",
+    );
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ name: "alice" });
+  });
+
+  it("picks the schema matching the returned status, not just the first one", async () => {
+    const built = createRouter(MultiStatusPacts).routes({
+      getById: (route) =>
+        route.handler(() => ({ status: 404, body: { error: "missing" } })),
+    });
+
+    const res = await supertest(makeApp(toExpressRouter(built))).get(
+      "/users/1",
+    );
+    expect(res.status).toBe(404);
+    expect(res.body).toEqual({ error: "missing" });
+  });
+
+  it("responds 500 when the body fails the schema for that specific status", async () => {
+    const built = createRouter(MultiStatusPacts).routes({
+      getById: (route) =>
+        // `{ error }` is valid for 404 but must fail for status 200
+        // biome-ignore lint/suspicious/noExplicitAny: intentionally wrong body for status 200
+        route.handler(() => ({ status: 200, body: { error: "x" } as any })),
+    });
+
+    const res = await supertest(makeApp(toExpressRouter(built), true)).get(
+      "/users/1",
+    );
+    expect(res.status).toBe(500);
+  });
+
+  it("sends an empty body for a status declared as null", async () => {
+    const NoContentPacts = definePact({
+      remove: {
+        path: "/users/:id",
+        method: "delete",
+        response: { 204: null },
+      },
+    });
+
+    const built = createRouter(NoContentPacts).routes({
+      remove: (route) => route.handler(() => ({ status: 204 })),
+    });
+
+    const res = await supertest(makeApp(toExpressRouter(built))).delete(
+      "/users/1",
+    );
+    expect(res.status).toBe(204);
+    expect(res.text).toBe("");
   });
 });
 
