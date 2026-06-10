@@ -126,6 +126,7 @@ route.handler(async ({ sendEvent, req }) => {
     await new Promise(r => setTimeout(r, 30_000));
   }
 })
+```
 
 ### Handler context
 
@@ -213,13 +214,13 @@ Middleware defined with `defineMiddleware` can be shared across routers and rout
 Use type parameters to declare what the middleware requires and what it adds:
 
 ```ts
-defineMiddleware<TAdds, TReqs>(fn)
+defineMiddleware<TAdds, TRequirements>(fn)
 ```
 
 | Parameter | Default | Description |
 | --- | --- | --- |
 | `TAdds` | `void` | Object added to `extensions`, or `void` for guards that add nothing |
-| `TReqs` | `{}` | Config object with optional `requires` (shape `extensions` must have) and/or `params` (path params that must be present) |
+| `TRequirements` | `{}` | Config object with optional `requires` (shape `extensions` must have) and/or `params` (path params that must be present) |
 
 **Guard that requires a prior extension and a specific path param:**
 
@@ -333,7 +334,6 @@ const built = createRouter(PostPacts)
 > // arrow wrapper
 > route.handler((ctx) => controller.getById(ctx))
 > ```
-```
 
 The second type parameter (`TExtensions`) defaults to `Record<never, never>` and can be omitted when no middleware adds extensions.
 
@@ -382,7 +382,7 @@ app.use((error, req, res, next) => {
 | ---------------------------- | ---------------------------------------------------------------------------------- |
 | `createRouter(pact)`         | Creates a `RouterBuilder` typed for Express                                        |
 | `toExpressRouter(built)`     | Converts a `BuiltRouter` into an Express `Router`                                  |
-| `defineMiddleware<TAdds, TReqs>(fn)` | Creates a reusable typed middleware with Express framework context; `TReqs` is a config object with optional `requires` and `params` fields |
+| `defineMiddleware<TAdds, TRequirements>(fn)` | Creates a reusable typed middleware with Express framework context; `TRequirements` is a config object with optional `requires` and `params` fields |
 | `ValidationError`            | Base class — has `status` and `cause: StandardSchemaV1.Issue[]`                    |
 | `RequestValidationError`     | Thrown on invalid request body or query (400)                                      |
 | `ResponseValidationError`    | Thrown on invalid response body (500)                                              |

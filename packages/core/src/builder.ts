@@ -144,7 +144,7 @@ export class RouterBuilder<
   routes(
     handlers: {
       [K in keyof TPact]: (
-        r: RouteBuilder<
+        route: RouteBuilder<
           TPact[K],
           TExtension,
           TFrameworkContext,

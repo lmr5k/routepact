@@ -1,4 +1,4 @@
-import type { AnyPactRoute, RouteOptions } from "@routepact/core";
+import type { ResponseSchemaMap } from "@routepact/core";
 
 export type BeforeRequestHook = (
   request: Request,
@@ -14,10 +14,10 @@ export interface FetchHooks {
   afterResponse?: AfterResponseHook[];
 }
 
-export interface RequestConfig extends FetchHooks {
+export interface RequestConfig<TDefaultResponse extends ResponseSchemaMap>
+  extends FetchHooks {
   /** Forwarded verbatim to every fetch call — use for credentials, mode, cache, etc. */
   fetchInit?: Omit<RequestInit, "method" | "body" | "headers">;
+  /** Default response schemas, which are used if the returned status has no corresponding response-schema in the pact */
+  defaultResponses?: TDefaultResponse;
 }
-
-export type ClientRequestOptions<TPact extends AnyPactRoute> =
-  RouteOptions<TPact>;

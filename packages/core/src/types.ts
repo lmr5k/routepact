@@ -1,4 +1,5 @@
 import type { StandardSchemaV1 } from "./standard-schema.js";
+import type { Prettify } from "./type.utils.js";
 
 // --- Standard-Schema alias ------------------------------------------------
 
@@ -77,21 +78,25 @@ export type MiddlewareRequirementsContext<
   TFrameworkContext,
   TRequiredExtensions extends Record<string, unknown>,
   TRequiredParams extends Record<string, string>,
-> = {
-  extensions: TRequiredExtensions;
-  params: TRequiredParams;
-} & TFrameworkContext;
+> = Prettify<
+  {
+    extensions: TRequiredExtensions;
+    params: TRequiredParams;
+  } & TFrameworkContext
+>;
 
 export type MiddlewareContext<
   TFrameworkContext,
   TExtension extends Record<string, unknown> = Record<string, unknown>,
   TRoute extends AnyPactRoute = AnyPactRoute,
-> = {
-  extensions: TExtension;
-  params: RouteParams<TRoute>;
-  query: RouteQuery<TRoute>;
-  body: RouteRequest<TRoute>;
-} & TFrameworkContext;
+> = Prettify<
+  {
+    extensions: TExtension;
+    params: RouteParams<TRoute>;
+    query: RouteQuery<TRoute>;
+    body: RouteRequest<TRoute>;
+  } & TFrameworkContext
+>;
 
 export type InternalMiddlewareHandler<
   TFrameworkContext,
@@ -122,15 +127,17 @@ export type HandlerContext<
   TRoute extends AnyPactRoute,
   TExtensions extends Record<string, unknown>,
   TFrameworkCtx,
-> = {
-  params: RouteParams<TRoute>;
-  query: RouteQuery<TRoute>;
-  body: RouteRequest<TRoute>;
-  extensions: TExtensions;
-  sendEvent: [TRoute] extends [{ sse: true }]
-    ? (data: RouteEvent<TRoute>) => void | Promise<void>
-    : never;
-} & TFrameworkCtx;
+> = Prettify<
+  {
+    params: RouteParams<TRoute>;
+    query: RouteQuery<TRoute>;
+    body: RouteRequest<TRoute>;
+    extensions: TExtensions;
+    sendEvent: [TRoute] extends [{ sse: true }]
+      ? (data: RouteEvent<TRoute>) => void | Promise<void>
+      : never;
+  } & TFrameworkCtx
+>;
 
 export interface FinalizedRoute<
   TFrameworkContext extends object,
@@ -173,9 +180,9 @@ export type ExtractParams<T extends string> =
       ? Param
       : never;
 
-export type ExpectedParams<T extends string> = {
+export type ExpectedParams<T extends string> = Prettify<{
   [Key in ExtractParams<T>]: string;
-};
+}>;
 
 // --- Inferred types -----------------------------------------------------------
 
@@ -237,19 +244,24 @@ export type RouteHandlerResult<TPact extends AnyPactRoute> = TPact extends {
       }[keyof TPact["response"] & number]
     : never;
 
-export type RouteClientResult<TPact extends AnyPactRoute> = TPact extends {
-  response: ResponseSchemaMap;
-}
-  ? {
-      [Status in keyof TPact["response"] &
-        number]: TPact["response"][Status] extends StandardSchemaObject
-        ? {
-            status: Status;
-            body: StandardSchemaV1.InferOutput<TPact["response"][Status]>;
-          }
-        : { status: Status; body: undefined };
-    }[keyof TPact["response"] & number]
-  : never;
+type StatusResultUnion<TResponses extends ResponseSchemaMap> = {
+  [Status in keyof TResponses &
+    number]: TResponses[Status] extends StandardSchemaObject
+    ? {
+        status: Status;
+        body: StandardSchemaV1.InferOutput<TResponses[Status]>;
+      }
+    : { status: Status; body: undefined };
+}[keyof TResponses & number];
+
+export type RouteClientResult<
+  TPact extends AnyPactRoute,
+  TDefaultResponse extends ResponseSchemaMap,
+> =
+  | StatusResultUnion<TDefaultResponse>
+  | ([TPact] extends [{ response: ResponseSchemaMap }]
+      ? StatusResultUnion<TPact["response"]>
+      : never);
 
 // --- Route options (params / payload / query) for clients -----------------------------
 

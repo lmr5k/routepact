@@ -131,10 +131,10 @@ Parameters in the path (`:param`) are extracted as a type-safe object. The serve
 
 ```ts
 // TypeScript requires params when the path has parameters
-await request(PostPacts.getById, { params: { id: "abc" } });
+await client.request(PostPacts.getById, { params: { id: "abc" } });
 
 // TypeScript forbids params when there are none
-await request(PostPacts.list);
+await client.request(PostPacts.list);
 ```
 
 On the server, `ctx.params` is typed as `{ id: string }` when the path is `/posts/:id`.

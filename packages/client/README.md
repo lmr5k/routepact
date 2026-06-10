@@ -97,6 +97,35 @@ export const client = createClient("https://api.example.com", {
 });
 ```
 
+### `defaultResponses`
+
+A status-keyed map of fallback response schemas applied to **every** request made through the client. When the server returns a status that the pact's own `response` map doesn't declare, the client falls back to the schema for that status in `defaultResponses` — validating and returning it as a normal `{ status, body }` result instead of throwing `UnexpectedStatusError`.
+
+This is the place for statuses your whole API shares — a uniform error envelope, a `401`, a `429` — so you don't have to repeat them in every pact:
+
+```ts
+import { z } from "zod";
+
+export const client = createClient("https://api.example.com", {
+  defaultResponses: {
+    400: z.object({ error: z.string() }),
+    500: z.object({ error: z.string() }),
+  },
+});
+
+// For a pact declaring only { 200: User }, the result type now includes
+// the default statuses too:
+const res = await client.request(UserPacts.getById, { params: { id: "1" } });
+// res: { status: 200; body: User }
+//    | { status: 400; body: { error: string } }
+//    | { status: 500; body: { error: string } }
+if (res.status === 500) {
+  console.error(res.body.error); // validated against the default 500 schema
+}
+```
+
+A pact's own `response` map always takes precedence: if a route declares its own schema for a status, that one is used and the default is ignored. Statuses covered by neither the pact nor `defaultResponses` still throw `UnexpectedStatusError`. Use `null` for a default status that carries no body (e.g. `{ 204: null }`).
+
 ### Hooks
 
 `beforeRequest` and `afterResponse` hook arrays run logic around each fetch. This is the place to add auth headers, log errors, or handle token refresh.
@@ -139,7 +168,7 @@ if (res.status === 404) {
 Two things are thrown instead:
 
 - **`ClientValidationError`** — the body for a declared status fails its schema.
-- **`UnexpectedStatusError`** — the server returned a status the pact's `response` map never declared. The contract can't describe its body, so it's surfaced as an error (carrying `.status` and the parsed JSON `.body`, or `{}` if the response wasn't valid JSON) rather than a mistyped value. This is what keeps the `{ status, body }` return type sound: every value the client returns has a declared status whose body matches.
+- **`UnexpectedStatusError`** — the server returned a status that neither the pact's `response` map nor the client's [`defaultResponses`](#defaultresponses) declares. The contract can't describe its body, so it's surfaced as an error (carrying `.status` and the parsed JSON `.body`, or `{}` if the response wasn't valid JSON) rather than a mistyped value. This is what keeps the `{ status, body }` return type sound: every value the client returns has a declared status whose body matches.
 
 ```ts
 import { ClientValidationError, UnexpectedStatusError } from "@routepact/client";
@@ -156,7 +185,7 @@ try {
 }
 ```
 
-> If you want to handle a status, declare it in the pact's `response` map (use `null` for a bodyless status like `204`). Anything you leave out becomes an `UnexpectedStatusError`. Note that `afterResponse` hooks still run for every response, including undeclared statuses, before this check — so you can observe e.g. a `401` in a hook even though the request itself will reject.
+> If you want to handle a status, declare it in the pact's `response` map (use `null` for a bodyless status like `204`), or in the client's `defaultResponses` if it's common across your API. Anything you leave out of both becomes an `UnexpectedStatusError`. Note that `afterResponse` hooks still run for every response, including undeclared statuses, before this check — so you can observe e.g. a `401` in a hook even though the request itself will reject.
 
 ## Multiple API instances
 
@@ -214,14 +243,17 @@ const close = createSSESubscription(
 
 ### `createClient(baseUrl, config?)`
 
-Returns a client object with a `request` method:
+Returns a client object with a `request` method. The client is generic over the config's `defaultResponses`, which widen every result's status union:
 
 ```ts
 {
   request: <TPact extends AnyPactRoute>(
     pact: TPact,
-    options?: ClientRequestOptions<TPact>,
-  ) => Promise<RouteClientResult<TPact>>;
+    // options is required only when the pact needs params, payload, or query
+    ...[options]: RouteOptionsRequired<TPact> extends true
+      ? [options: RouteOptions<TPact>]
+      : [options?: RouteOptions<TPact>]
+  ) => Promise<RouteClientResult<TPact, TDefaultResponse>>;
 }
 ```
 
@@ -229,14 +261,16 @@ Returns a client object with a `request` method:
 - `options.params` - required when the path contains `:param` segments
 - `options.payload` - required for `post`, `patch`, `put` when the pact has a `request` schema
 - `options.query` - typed from the pact's `query` schema; required if the schema has required fields
-- Returns `RouteClientResult<TPact>` - a `{ status, body }` discriminated union over the pact's declared response statuses. Throws `ClientValidationError` if the body fails its status schema, or `UnexpectedStatusError` if the status was never declared.
+- Returns `RouteClientResult<TPact, TDefaultResponse>` - a `{ status, body }` discriminated union over the pact's declared response statuses **plus** any statuses added via `defaultResponses`. Throws `ClientValidationError` if the body fails its status schema, or `UnexpectedStatusError` if the status was declared by neither.
 
 ### `RequestConfig`
 
 ```ts
-interface RequestConfig {
+interface RequestConfig<TDefaultResponse extends ResponseSchemaMap> {
   /** Forwarded verbatim to every fetch call — use for credentials, mode, cache, signal, etc. */
   fetchInit?: Omit<RequestInit, "method" | "body" | "headers">;
+  /** Fallback response schemas (status -> schema), used when the pact doesn't declare the returned status. */
+  defaultResponses?: TDefaultResponse;
   beforeRequest?: Array<(request: Request) => Request | void | Promise<Request | void>>;
   afterResponse?: Array<(request: Request, response: Response) => Response | void | Promise<Response | void>>;
 }
@@ -248,7 +282,6 @@ interface RequestConfig {
 | ---------------------------------- | ---------------------------------------------------------------------------------------------------- |
 | `createClient(baseUrl, config?)`   | Creates a typed client bound to a base URL with optional config — exposes a `request` method         |
 | `createSSESubscription(...)`       | Opens a typed `EventSource` subscription for an SSE pact route — returns a cleanup `() => void`     |
-| `ClientRequestOptions<TPact>`      | Options accepted by the request function — `params`, `payload`, `query`                              |
-| `RequestConfig`                    | Config for `createClient` — `fetchInit`, `beforeRequest`, and `afterResponse`                        |
+| `RequestConfig`                    | Config for `createClient` — `fetchInit`, `defaultResponses`, `beforeRequest`, and `afterResponse`   |
 | `ClientValidationError`            | Thrown when response or payload validation fails — has `field` and `cause: StandardSchemaV1.Issue[]` |
 | `UnexpectedStatusError`            | Thrown when the response status isn't declared in the pact's `response` map — has `status` and parsed `body` |

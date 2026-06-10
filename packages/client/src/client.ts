@@ -1,20 +1,25 @@
 import {
   type AnyPactRoute,
   buildEndpointUrl,
+  type ResponseSchemaMap,
   type RouteClientResult,
+  type RouteOptions,
   type RouteOptionsRequired,
 } from "@routepact/core";
 import { ClientValidationError, UnexpectedStatusError } from "./errors.js";
-import type { ClientRequestOptions, RequestConfig } from "./types.js";
+import type { RequestConfig } from "./types.js";
 
-export function createClient(baseUrl: string, config?: RequestConfig) {
+export function createClient<TDefaultResponse extends ResponseSchemaMap>(
+  baseUrl: string,
+  config?: RequestConfig<TDefaultResponse>,
+) {
   return {
     request: async <TPact extends AnyPactRoute>(
       pact: TPact,
       ...[options]: RouteOptionsRequired<TPact> extends true
-        ? [options: ClientRequestOptions<TPact>]
-        : [options?: ClientRequestOptions<TPact>]
-    ): Promise<RouteClientResult<TPact>> => {
+        ? [options: RouteOptions<TPact>]
+        : [options?: RouteOptions<TPact>]
+    ): Promise<RouteClientResult<TPact, TDefaultResponse> & {}> => {
       const endpoint = `${baseUrl}${buildEndpointUrl(pact, options)}`;
 
       if (pact.request && options?.payload !== undefined) {
@@ -55,10 +60,18 @@ export function createClient(baseUrl: string, config?: RequestConfig) {
       }
 
       const { status } = response;
-      const schema = pact.response?.[status];
+
+      const pactResponses = pact.response ?? {};
+      const schema =
+        status in pactResponses
+          ? pactResponses[status]
+          : config?.defaultResponses?.[status];
 
       if (schema === null) {
-        return { status, body: undefined } as RouteClientResult<TPact>;
+        return { status, body: undefined } as RouteClientResult<
+          TPact,
+          TDefaultResponse
+        > & {};
       }
 
       if (schema === undefined) {
@@ -77,7 +90,7 @@ export function createClient(baseUrl: string, config?: RequestConfig) {
       return {
         status,
         body: validationResult.value,
-      } as RouteClientResult<TPact>;
+      } as RouteClientResult<TPact, TDefaultResponse> & {};
     },
   };
 }

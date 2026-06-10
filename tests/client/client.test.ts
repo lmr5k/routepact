@@ -55,7 +55,9 @@ afterEach(() => {
 describe("createRequest", () => {
   it("returns the status and validated body on success", async () => {
     makeFetch({ id: "1", name: "Alice" });
-    const client = createClient("https://api.test");
+    const client = createClient("https://api.test", {
+      defaultResponses: { 400: z.object({ error: z.string() }) },
+    });
 
     const result = await client.request(UserPacts.get, {
       params: { id: "1" },

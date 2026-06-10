@@ -96,6 +96,10 @@ const ssePact = definePact({
   },
 });
 
+type EmptyFallback = Record<never, never>;
+const fallbackResponses = { 500: z.object({ error: z.string() }) };
+type FallbackResponses = typeof fallbackResponses;
+
 const getWithOptionalQueryPact = definePact({
   list: {
     path: "/users",
@@ -224,7 +228,7 @@ describe("RouteHandlerResult", () => {
 describe("RouteClientResult", () => {
   it("is a discriminated union keyed by the received status", () => {
     expectTypeOf<
-      RouteClientResult<(typeof multiStatusPact)["getById"]>
+      RouteClientResult<(typeof multiStatusPact)["getById"], EmptyFallback>
     >().toEqualTypeOf<
       | { status: 200; body: { id: string; name: string } }
       | { status: 404; body: { error: string } }
@@ -233,14 +237,31 @@ describe("RouteClientResult", () => {
 
   it("has an undefined body for a status declared as null", () => {
     expectTypeOf<
-      RouteClientResult<(typeof nullStatusPact)["remove"]>
+      RouteClientResult<(typeof nullStatusPact)["remove"], EmptyFallback>
     >().toEqualTypeOf<
       { status: 200; body: { id: string } } | { status: 204; body: undefined }
     >();
   });
 
-  it("is never for an sse route", () => {
-    expectTypeOf<RouteClientResult<(typeof ssePact)["stream"]>>().toBeNever();
+  it("merges client-wide fallback responses into the route's union", () => {
+    expectTypeOf<
+      RouteClientResult<(typeof getPact)["get"], FallbackResponses>
+    >().toEqualTypeOf<
+      | { status: 500; body: { error: string } }
+      | { status: 200; body: { ok: boolean } }
+    >();
+  });
+
+  it("is just the fallback union for an sse route (no route responses)", () => {
+    expectTypeOf<
+      RouteClientResult<(typeof ssePact)["stream"], FallbackResponses>
+    >().toEqualTypeOf<{ status: 500; body: { error: string } }>();
+  });
+
+  it("is never for an sse route with no fallback responses", () => {
+    expectTypeOf<
+      RouteClientResult<(typeof ssePact)["stream"], EmptyFallback>
+    >().toBeNever();
   });
 });
 
