@@ -9,7 +9,9 @@ import {
 import { ClientValidationError, UnexpectedStatusError } from "./errors.js";
 import type { RequestConfig } from "./types.js";
 
-export function createClient<TDefaultResponse extends ResponseSchemaMap>(
+export function createClient<
+  TDefaultResponse extends ResponseSchemaMap = Record<never, never>,
+>(
   baseUrl: string,
   config?: RequestConfig<TDefaultResponse>,
 ) {
