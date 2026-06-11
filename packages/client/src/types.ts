@@ -1,4 +1,10 @@
-import type { ResponseSchemaMap } from "@routepact/core";
+import type {
+  AnyPactRoute,
+  ResponseSchemaMap,
+  RouteEvent,
+  RouteOptions,
+  RouteOptionsRequired,
+} from "@routepact/core";
 
 export type BeforeRequestHook = (
   request: Request,

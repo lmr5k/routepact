@@ -1,7 +1,4 @@
-import {
-  ClientValidationError,
-  createSSESubscription,
-} from "@routepact/client";
+import { ClientValidationError, createClient } from "@routepact/client";
 import { definePact } from "@routepact/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import z from "zod/v4";
@@ -86,13 +83,12 @@ afterEach(() => {
 // Tests
 // ---------------------------------------------------------------------------
 
-describe("createSSESubscription", () => {
+describe("client.stream", () => {
   it("opens an EventSource to the correct URL with params", () => {
     const mock = makeMockEventSource();
 
-    createSSESubscription(
+    createClient("https://api.test").stream(
       SsePacts.stream,
-      "https://api.test",
       { params: { id: "42" } },
       vi.fn(),
     );
@@ -103,9 +99,8 @@ describe("createSSESubscription", () => {
   it("opens an EventSource to the correct URL without params", () => {
     const mock = makeMockEventSource();
 
-    createSSESubscription(
+    createClient("https://api.test").stream(
       SseNoParamsPacts.notifications,
-      "https://api.test",
       undefined,
       vi.fn(),
     );
@@ -117,9 +112,8 @@ describe("createSSESubscription", () => {
     const { trigger } = makeMockEventSource();
     const onEvent = vi.fn();
 
-    createSSESubscription(
+    createClient("https://api.test").stream(
       SsePacts.stream,
-      "https://api.test",
       { params: { id: "1" } },
       onEvent,
     );
@@ -133,9 +127,8 @@ describe("createSSESubscription", () => {
     const { trigger } = makeMockEventSource();
     const events: unknown[] = [];
 
-    createSSESubscription(
+    createClient("https://api.test").stream(
       SsePacts.stream,
-      "https://api.test",
       { params: { id: "1" } },
       (e) => events.push(e),
     );
@@ -154,9 +147,8 @@ describe("createSSESubscription", () => {
     const onEvent = vi.fn();
     const onError = vi.fn();
 
-    createSSESubscription(
+    createClient("https://api.test").stream(
       SsePacts.stream,
-      "https://api.test",
       { params: { id: "1" } },
       onEvent,
       onError,
@@ -173,9 +165,8 @@ describe("createSSESubscription", () => {
     const { triggerError } = makeMockEventSource();
     const onError = vi.fn();
 
-    createSSESubscription(
+    createClient("https://api.test").stream(
       SsePacts.stream,
-      "https://api.test",
       { params: { id: "1" } },
       vi.fn(),
       onError,
@@ -189,9 +180,8 @@ describe("createSSESubscription", () => {
   it("returned cleanup function closes the EventSource", () => {
     const mock = makeMockEventSource();
 
-    const close = createSSESubscription(
+    const close = createClient("https://api.test").stream(
       SsePacts.stream,
-      "https://api.test",
       { params: { id: "1" } },
       vi.fn(),
     );
@@ -213,9 +203,8 @@ describe("createSSESubscription", () => {
 
     const mock = makeMockEventSource();
 
-    createSSESubscription(
+    createClient("https://api.test").stream(
       QuerySsePacts.stream,
-      "https://api.test",
       { query: { room: "general" } },
       vi.fn(),
     );

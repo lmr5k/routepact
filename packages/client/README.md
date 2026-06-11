@@ -200,14 +200,15 @@ export const externalApi = createClient("https://api.partner.com");
 
 ## Server-Sent Events (SSE)
 
-For SSE routes (marked with `sse: true` in the pact), use `createSSESubscription` instead of `createClient`. It opens an `EventSource` connection, validates each incoming event against the pact's `events` schema, and returns a cleanup function that closes the stream.
+For SSE routes (marked with `sse: true` in the pact), use the client's `stream` method. It opens an `EventSource` connection, validates each incoming event against the pact's `events` schema, and returns a cleanup function that closes the stream.
 
 ```ts
-import { createSSESubscription } from "@routepact/client";
+import { createClient } from "@routepact/client";
 
-const close = createSSESubscription(
+const client = createClient("https://api.example.com");
+
+const close = client.stream(
   EventPacts.stream,
-  "https://api.example.com",
   { params: { roomId: "general" } },
   (event) => {
     // event is fully typed from the pact's events schema
@@ -227,15 +228,14 @@ close();
 When the pact has no required params or query, pass `undefined` as the options argument:
 
 ```ts
-const close = createSSESubscription(
+const close = client.stream(
   NotificationPacts.stream,
-  "https://api.example.com",
   undefined,
   (event) => console.log(event),
 );
 ```
 
-`createSSESubscription` uses the browser's native `EventSource` API under the hood. It is intended for browser environments — for Node.js SSE clients, use `fetch` with a readable stream instead.
+`stream` uses the browser's native `EventSource` API under the hood. It is intended for browser environments — for Node.js SSE clients, use `fetch` with a readable stream instead. Note that `EventSource` cannot send custom headers or a request body, so the client's `fetchInit` and request hooks do not apply to SSE subscriptions.
 
 ---
 
@@ -243,7 +243,7 @@ const close = createSSESubscription(
 
 ### `createClient(baseUrl, config?)`
 
-Returns a client object with a `request` method. The client is generic over the config's `defaultResponses`, which widen every result's status union:
+Returns a client object with `request` and `stream` methods. The client is generic over the config's `defaultResponses`, which widen every result's status union:
 
 ```ts
 {
@@ -254,6 +254,13 @@ Returns a client object with a `request` method. The client is generic over the 
       ? [options: RouteOptions<TPact>]
       : [options?: RouteOptions<TPact>]
   ) => Promise<RouteClientResult<TPact, TDefaultResponse>>;
+
+  stream: <TPact extends AnyPactRoute & { sse: true }>(
+    pact: TPact,
+    options: RouteOptions<TPact> | undefined,
+    onEvent: (event: RouteEvent<TPact>) => void,
+    onError?: (error: unknown) => void,
+  ) => () => void;
 }
 ```
 
@@ -261,7 +268,8 @@ Returns a client object with a `request` method. The client is generic over the 
 - `options.params` - required when the path contains `:param` segments
 - `options.payload` - required for `post`, `patch`, `put` when the pact has a `request` schema
 - `options.query` - typed from the pact's `query` schema; required if the schema has required fields
-- Returns `RouteClientResult<TPact, TDefaultResponse>` - a `{ status, body }` discriminated union over the pact's declared response statuses **plus** any statuses added via `defaultResponses`. Throws `ClientValidationError` if the body fails its status schema, or `UnexpectedStatusError` if the status was declared by neither.
+- `request` returns `RouteClientResult<TPact, TDefaultResponse>` - a `{ status, body }` discriminated union over the pact's declared response statuses **plus** any statuses added via `defaultResponses`. Throws `ClientValidationError` if the body fails its status schema, or `UnexpectedStatusError` if the status was declared by neither.
+- `stream` opens an `EventSource` for an `sse: true` pact, validates each event against its `events` schema, and returns a cleanup `() => void`. See [Server-Sent Events](#server-sent-events-sse).
 
 ### `RequestConfig`
 
@@ -280,8 +288,8 @@ interface RequestConfig<TDefaultResponse extends ResponseSchemaMap> {
 
 | Export                             | Description                                                                                          |
 | ---------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `createClient(baseUrl, config?)`   | Creates a typed client bound to a base URL with optional config — exposes a `request` method         |
-| `createSSESubscription(...)`       | Opens a typed `EventSource` subscription for an SSE pact route — returns a cleanup `() => void`     |
+| `createClient(baseUrl, config?)`   | Creates a typed client bound to a base URL with optional config — exposes `request` and `stream` methods |
+| `client.stream(...)`         | Opens a typed `EventSource` subscription for an SSE pact route — returns a cleanup `() => void`     |
 | `RequestConfig`                    | Config for `createClient` — `fetchInit`, `defaultResponses`, `beforeRequest`, and `afterResponse`   |
 | `ClientValidationError`            | Thrown when response or payload validation fails — has `field` and `cause: StandardSchemaV1.Issue[]` |
 | `UnexpectedStatusError`            | Thrown when the response status isn't declared in the pact's `response` map — has `status` and parsed `body` |

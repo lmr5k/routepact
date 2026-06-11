@@ -3,6 +3,7 @@ import {
   buildEndpointUrl,
   type ResponseSchemaMap,
   type RouteClientResult,
+  type RouteEvent,
   type RouteOptions,
   type RouteOptionsRequired,
 } from "@routepact/core";
@@ -11,10 +12,7 @@ import type { RequestConfig } from "./types.js";
 
 export function createClient<
   TDefaultResponse extends ResponseSchemaMap = Record<never, never>,
->(
-  baseUrl: string,
-  config?: RequestConfig<TDefaultResponse>,
-) {
+>(baseUrl: string, config?: RequestConfig<TDefaultResponse>) {
   return {
     request: async <TPact extends AnyPactRoute>(
       pact: TPact,
@@ -93,6 +91,44 @@ export function createClient<
         status,
         body: validationResult.value,
       } as RouteClientResult<TPact, TDefaultResponse> & {};
+    },
+
+    stream: <TPact extends AnyPactRoute & { sse: true }>(
+      pact: TPact,
+      ...[options, onEvent, onError]: RouteOptionsRequired<TPact> extends true
+        ? [
+            options: RouteOptions<TPact>,
+            onEvent: (event: RouteEvent<TPact>) => void,
+            onError?: (error: unknown) => void,
+          ]
+        : [
+            options: RouteOptions<TPact> | undefined,
+            onEvent: (event: RouteEvent<TPact>) => void,
+            onError?: (error: unknown) => void,
+          ]
+    ): (() => void) => {
+      const url = `${baseUrl}${buildEndpointUrl(pact, options as RouteOptions<TPact>)}`;
+      const source = new EventSource(url);
+
+      source.onmessage = (event) => {
+        const parsed = JSON.parse(event.data) as unknown;
+
+        Promise.resolve(pact.events["~standard"].validate(parsed)).then(
+          (result) => {
+            if (result.issues) {
+              onError?.(new ClientValidationError("response", result.issues));
+            } else {
+              onEvent(result.value as RouteEvent<TPact>);
+            }
+          },
+        );
+      };
+
+      if (onError) {
+        source.onerror = (error) => onError(error);
+      }
+
+      return () => source.close();
     },
   };
 }
