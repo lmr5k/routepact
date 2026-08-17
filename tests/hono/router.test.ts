@@ -255,8 +255,6 @@ describe("toHonoRouter - HTTP requests", () => {
     expect(res.status).toBe(400);
   });
 
-  // The arity a pact expects is learned from the first request that needs the
-  // correction and reused afterwards, so mixed shapes must stay independent.
   it("keeps query arity correct across repeated requests", async () => {
     const app = toHonoRouter(buildFilterRouter());
     app.onError((_err, c) => c.json({ error: "validation error" }, 400));

@@ -18,38 +18,36 @@ export async function validateRequest(
   return result.value;
 }
 
-const learnedArityFixes = new WeakMap<StandardSchemaObject, Set<string>>();
-
 export async function validateQuery(
   schema: StandardSchemaObject,
   value: Record<string, unknown>,
 ): Promise<StandardSchemaV1.InferOutput<StandardSchemaObject>> {
-  const learned = learnedArityFixes.get(schema);
-  const known = learned ? flipKeys(value, learned) : value;
-
-  const result = await schema["~standard"].validate(known);
+  const result = await schema["~standard"].validate(value);
   if (!result.issues) {
     return result.value;
   }
 
+  const issues = result.issues as readonly StandardSchemaV1.Issue[];
+
   const rejectedKeys = new Set(
-    result.issues.flatMap((issue) => {
+    issues.flatMap((issue) => {
       const segment = issue.path?.[0];
       const key = typeof segment === "object" ? segment.key : segment;
       return typeof key === "string" ? [key] : [];
     }),
   );
 
-  const retry = await schema["~standard"].validate(
-    flipKeys(known, rejectedKeys),
-  );
-  if (retry.issues) {
-    throw new RequestValidationError(
-      result.issues as readonly StandardSchemaV1.Issue[],
-    );
+  if (rejectedKeys.size === 0) {
+    throw new RequestValidationError(issues);
   }
 
-  learnedArityFixes.set(schema, new Set([...(learned ?? []), ...rejectedKeys]));
+  const retry = await schema["~standard"].validate(
+    flipKeys(value, rejectedKeys),
+  );
+  if (retry.issues) {
+    throw new RequestValidationError(issues);
+  }
+
   return retry.value;
 }
 
