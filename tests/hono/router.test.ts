@@ -607,10 +607,10 @@ describe("toHonoRouter - defineMiddleware with requirements", () => {
     const res = await toHonoRouter(built).request("/users", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: "leon" }),
+      body: JSON.stringify({ name: "rick" }),
     });
     expect(res.status).toBe(204);
-    expect(seen).toBe("leon");
+    expect(seen).toBe("rick");
   });
 
   it("accesses a required query at runtime", async () => {
@@ -627,9 +627,9 @@ describe("toHonoRouter - defineMiddleware with requirements", () => {
         })),
     });
 
-    const res = await toHonoRouter(built).request("/users/search?q=leon");
+    const res = await toHonoRouter(built).request("/users/search?q=rick");
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ name: "leon" });
+    expect(await res.json()).toEqual({ name: "rick" });
   });
 
   it("accesses a required param at runtime", async () => {
@@ -1264,8 +1264,8 @@ describe("toHonoRouter - undeclared request data", () => {
     });
 
     await toHonoRouter(built, sseOptions).request(
-      "/users/search?q=leon&sneaky=value",
+      "/users/search?q=rick&sneaky=value",
     );
-    expect(seen).toEqual({ q: "leon" });
+    expect(seen).toEqual({ q: "rick" });
   });
 });

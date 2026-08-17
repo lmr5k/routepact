@@ -639,9 +639,9 @@ describe("toExpressRouter - defineMiddleware with requirements", () => {
 
     const res = await supertest(makeApp(toExpressRouter(built)))
       .post("/users")
-      .send({ name: "leon" });
+      .send({ name: "rick" });
     expect(res.status).toBe(204);
-    expect(seen).toBe("leon");
+    expect(seen).toBe("rick");
   });
 
   it("accesses a required query at runtime", async () => {
@@ -659,10 +659,10 @@ describe("toExpressRouter - defineMiddleware with requirements", () => {
     });
 
     const res = await supertest(makeApp(toExpressRouter(built))).get(
-      "/users/search?q=leon",
+      "/users/search?q=rick",
     );
     expect(res.status).toBe(200);
-    expect(res.body.name).toBe("leon");
+    expect(res.body.name).toBe("rick");
   });
 
   it("accesses a required param at runtime", async () => {
@@ -1206,8 +1206,8 @@ describe("toExpressRouter - undeclared request data", () => {
     });
 
     await supertest(makeApp(toExpressRouter(built, sseOptions))).get(
-      "/users/search?q=leon&sneaky=value",
+      "/users/search?q=rick&sneaky=value",
     );
-    expect(seen).toEqual({ q: "leon" });
+    expect(seen).toEqual({ q: "rick" });
   });
 });

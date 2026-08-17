@@ -120,7 +120,7 @@ async function post(body: unknown, routerGuardRejects = false) {
 
 describe("middleware order", () => {
   it("runs router, then route, then handler for a valid request", async () => {
-    expect(await post({ name: "leon" })).toEqual({
+    expect(await post({ name: "rick" })).toEqual({
       status: 200,
       calls: ["router", "route", "handler"],
     });
@@ -151,7 +151,7 @@ describe("middleware order", () => {
     const expressRes = await supertest(apps.express())
       .post("/users")
       .set("Content-Type", "text/plain")
-      .send(JSON.stringify({ name: "leon" }));
+      .send(JSON.stringify({ name: "rick" }));
 
     expect(expressRes.status).toBe(415);
     expect(calls).toEqual(["router"]);
