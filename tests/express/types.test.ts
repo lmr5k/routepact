@@ -190,7 +190,7 @@ const spaceWithParamsPact = definePact({
 
 describe("defineMiddleware requirements", () => {
   it("extensions requirement types the extensions property in the function body", () => {
-    defineMiddleware<void, { requires: { user: User } }>(({ extensions }) => {
+    defineMiddleware<void, { extensions: { user: User } }>(({ extensions }) => {
       expectTypeOf(extensions.user).toEqualTypeOf<User>();
     });
   });
@@ -198,7 +198,7 @@ describe("defineMiddleware requirements", () => {
   it("params requirement types the params property in the function body", () => {
     defineMiddleware<
       void,
-      { requires: { user: User }; params: { spaceId: string } }
+      { extensions: { user: User }; params: { spaceId: string } }
     >(({ extensions, params }) => {
       expectTypeOf(extensions.user).toEqualTypeOf<User>();
       expectTypeOf(params.spaceId).toEqualTypeOf<string>();
@@ -208,7 +208,7 @@ describe("defineMiddleware requirements", () => {
   it("extension-returning middleware with requirements types correctly", () => {
     const middleware = defineMiddleware<
       { role: string },
-      { requires: { user: User } }
+      { extensions: { user: User } }
     >(({ extensions }) => {
       expectTypeOf(extensions.user).toEqualTypeOf<User>();
       return { role: "admin" };
@@ -222,7 +222,7 @@ describe("defineMiddleware requirements", () => {
     }));
     const spaceGuard = defineMiddleware<
       void,
-      { requires: { user: User }; params: { spaceId: string } }
+      { extensions: { user: User }; params: { spaceId: string } }
     >(({ extensions, params }) => {
       expectTypeOf(extensions.user).toEqualTypeOf<User>();
       expectTypeOf(params.spaceId).toEqualTypeOf<string>();
@@ -242,6 +242,27 @@ describe("defineMiddleware requirements", () => {
       expectTypeOf(extensions).toEqualTypeOf<Record<string, unknown>>();
     });
     expectTypeOf(middleware).toBeFunction();
+  });
+
+  it("body requirement types the body property in the function body", () => {
+    defineMiddleware<void, { body: { name: string } }>(({ body }) => {
+      expectTypeOf(body).toEqualTypeOf<{ name: string }>();
+    });
+  });
+
+  it("body-requiring middleware is accepted on a route with a matching request schema", () => {
+    const withBody = defineMiddleware<
+      { captured: string },
+      { body: { name: string } }
+    >(({ body }) => ({ captured: body.name }));
+
+    createRouter(postPact).routes({
+      create: (route) =>
+        route.use(withBody).handler(({ extensions }) => ({
+          status: 201,
+          body: { id: "1", name: extensions.captured },
+        })),
+    });
   });
 });
 

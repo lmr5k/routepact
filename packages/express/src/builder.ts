@@ -2,6 +2,7 @@ import {
   type AnyPact,
   type MiddlewareRequirements,
   type MiddlewareRequirementsContext,
+  type RequiredBody,
   type RequiredExtensions,
   type RequiredParams,
   RouterBuilder,
@@ -24,14 +25,16 @@ export function defineMiddleware<
     ctx: MiddlewareRequirementsContext<
       ExpressFrameworkContext,
       RequiredExtensions<TRequirements>,
-      RequiredParams<TRequirements>
+      RequiredParams<TRequirements>,
+      RequiredBody<TRequirements>
     >,
   ) => TAdds | Promise<TAdds>,
 ): (
   ctx: MiddlewareRequirementsContext<
     ExpressFrameworkContext,
     RequiredExtensions<TRequirements>,
-    RequiredParams<TRequirements>
+    RequiredParams<TRequirements>,
+    RequiredBody<TRequirements>
   >,
 ) => TAdds | Promise<TAdds> {
   return fn;

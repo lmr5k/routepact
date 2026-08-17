@@ -58,12 +58,14 @@ export type AnyPact = Record<string, AnyPactRoute>;
 // --- Builder type defintions --------------------------------------------------------
 
 export type MiddlewareRequirements = {
-  requires?: Record<string, unknown>;
+  extensions?: Record<string, unknown>;
   params?: Record<string, string>;
+  query?: Record<string, unknown>;
+  body?: Record<string, unknown>;
 };
 
 export type RequiredExtensions<T extends MiddlewareRequirements> = T extends {
-  requires: infer Extensions extends Record<string, unknown>;
+  extensions: infer Extensions extends Record<string, unknown>;
 }
   ? Extensions
   : Record<string, unknown>;
@@ -74,15 +76,23 @@ export type RequiredParams<T extends MiddlewareRequirements> = T extends {
   ? Params
   : Record<never, never>;
 
+export type RequiredBody<T extends MiddlewareRequirements> = T extends {
+  body: infer Body extends Record<string, unknown>;
+}
+  ? Body
+  : never;
+
 export type MiddlewareRequirementsContext<
   TFrameworkContext,
   TRequiredExtensions extends Record<string, unknown>,
   TRequiredParams extends Record<string, string>,
+  TRequiredBody extends Record<string, unknown> | never = never,
 > = Prettify<
   {
     extensions: TRequiredExtensions;
     params: TRequiredParams;
-  } & TFrameworkContext
+  } & ([TRequiredBody] extends [never] ? unknown : { body: TRequiredBody }) &
+    TFrameworkContext
 >;
 
 export type MiddlewareContext<

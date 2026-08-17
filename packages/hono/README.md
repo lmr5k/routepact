@@ -207,7 +207,7 @@ defineMiddleware<TAdds, TRequirements>(fn)
 | Parameter | Default | Description |
 | --- | --- | --- |
 | `TAdds` | `void` | Object added to `extensions`, or `void` for guards that add nothing |
-| `TReTRequirementsqs` | `{}` | Config object with optional `requires` (shape `extensions` must have) and/or `params` (path params that must be present) |
+| `TRequirements` | `{}` | Config object with optional `extensions` (shape `extensions` must have), `params` (path params that must be present), and/or `body` (shape the request body must have) |
 
 **Guard that requires a prior extension and a specific path param:**
 
@@ -215,7 +215,7 @@ defineMiddleware<TAdds, TRequirements>(fn)
 type User = { id: string; role: string };
 
 // Requires extensions.user (set by withAuth) and params.spaceId (from /:spaceId route)
-const spaceGuard = defineMiddleware<void, { requires: { user: User }; params: { spaceId: string } }>(
+const spaceGuard = defineMiddleware<void, { extensions: { user: User }; params: { spaceId: string } }>(
   ({ extensions, params }) => {
     if (!canAccess(extensions.user, params.spaceId)) {
       throw new Error("Forbidden");
@@ -236,9 +236,28 @@ createRouter(SpacePacts).routes({
 
 ```ts
 // Adds extensions.role, but requires extensions.userId to already be present
-const withRole = defineMiddleware<{ role: string }, { requires: { userId: string } }>(
+const withRole = defineMiddleware<{ role: string }, { extensions: { userId: string } }>(
   ({ extensions }) => ({ role: getRole(extensions.userId) })
 );
+```
+
+**Middleware that reads the request body:**
+
+```ts
+// Reads body.orgId — only usable on routes whose request schema includes orgId
+const withOrg = defineMiddleware<{ org: Org }, { body: { orgId: string } }>(
+  ({ body }) => ({ org: getOrg(body.orgId) })
+);
+
+createRouter(OrgPacts).routes({
+  create: (route) =>
+    route
+      .use(withOrg)   // TypeScript enforces: request schema includes orgId ✓
+      .handler(({ extensions }) => ({
+        status: 201,
+        body: { id: extensions.org.id },
+      })),
+});
 ```
 
 TypeScript enforces requirements at the call site — using a middleware with unmet requirements is a compile error.
@@ -368,7 +387,7 @@ app.onError((error, c) => {
 | ------------------------- | ------------------------------------------------------------------------- |
 | `createRouter(pact)`      | Creates a `RouterBuilder` typed for Hono                                  |
 | `toHonoRouter(built)`     | Converts a `BuiltRouter` into a Hono app instance                         |
-| `defineMiddleware<TAdds, TRequirements>(fn)` | Creates a reusable typed middleware with Hono framework context; `TRequirements` is a config object with optional `requires` and `params` fields |
+| `defineMiddleware<TAdds, TRequirements>(fn)` | Creates a reusable typed middleware with Hono framework context; `TRequirements` is a config object with optional `extensions` and `params` fields |
 | `ValidationError`         | Base class — has `status` and `cause: StandardSchemaV1.Issue[]`           |
 | `RequestValidationError`  | Thrown on invalid request body or query (400)                             |
 | `ResponseValidationError` | Thrown on invalid response body (500)                                     |
