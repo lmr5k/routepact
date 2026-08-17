@@ -71,11 +71,11 @@ describe("handler context - body", () => {
     });
   });
 
-  it("body is never when no request schema", () => {
+  it("body is undefined when no request schema", () => {
     createRouter(getPact).routes({
       get: (route) =>
         route.handler((ctx) => {
-          expectTypeOf(ctx.body).toBeNever();
+          expectTypeOf(ctx.body).toEqualTypeOf<undefined>();
           return { status: 200, body: { id: "1", name: "Alice" } };
         }),
     });
@@ -262,6 +262,42 @@ describe("defineMiddleware requirements", () => {
           status: 201,
           body: { id: "1", name: extensions.captured },
         })),
+    });
+  });
+
+  it("body-requiring middleware is rejected on a route without a request schema", () => {
+    const withBody = defineMiddleware<
+      { captured: string },
+      { body: { name: string } }
+    >(({ body }) => ({ captured: body.name }));
+
+    createRouter(getPact).routes({
+      get: (route) =>
+        route
+          // @ts-expect-error the route declares no request schema
+          .use(withBody)
+          .handler(() => ({ status: 200, body: { id: "1", name: "Alice" } })),
+    });
+  });
+
+  it("query requirement types the query property in the function body", () => {
+    defineMiddleware<void, { query: { dry?: string } }>(({ query }) => {
+      expectTypeOf(query).toEqualTypeOf<{ dry?: string }>();
+    });
+  });
+
+  it("query-requiring middleware is rejected on a route without a query schema", () => {
+    const withQuery = defineMiddleware<
+      { captured: string },
+      { query: { dry: string } }
+    >(({ query }) => ({ captured: query.dry }));
+
+    createRouter(getPact).routes({
+      get: (route) =>
+        route
+          // @ts-expect-error the route declares no query schema
+          .use(withQuery)
+          .handler(() => ({ status: 200, body: { id: "1", name: "Alice" } })),
     });
   });
 });

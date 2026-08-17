@@ -589,6 +589,49 @@ describe("toHonoRouter - defineMiddleware with requirements", () => {
     expect(((await res.json()) as { name: string }).name).toBe("u1");
   });
 
+  it("accesses a required body at runtime", async () => {
+    const captureName = defineMiddleware<
+      { capturedName: string },
+      { body: { name: string } }
+    >(({ body }) => ({ capturedName: body.name }));
+
+    let seen: string | undefined;
+    const built = createRouter(CreateUserPacts).routes({
+      create: (route) =>
+        route.use(captureName).handler(({ extensions }) => {
+          seen = extensions.capturedName;
+          return { status: 204 };
+        }),
+    });
+
+    const res = await toHonoRouter(built).request("/users", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: "leon" }),
+    });
+    expect(res.status).toBe(204);
+    expect(seen).toBe("leon");
+  });
+
+  it("accesses a required query at runtime", async () => {
+    const captureQ = defineMiddleware<
+      { capturedQ: string },
+      { query: { q: string } }
+    >(({ query }) => ({ capturedQ: query.q }));
+
+    const built = createRouter(SearchUsersPacts).routes({
+      search: (route) =>
+        route.use(captureQ).handler(({ extensions }) => ({
+          status: 200,
+          body: { name: extensions.capturedQ },
+        })),
+    });
+
+    const res = await toHonoRouter(built).request("/users/search?q=leon");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ name: "leon" });
+  });
+
   it("accesses a required param at runtime", async () => {
     const captureId = defineMiddleware<
       { capturedParamId: string },
@@ -612,7 +655,10 @@ describe("toHonoRouter - defineMiddleware with requirements", () => {
     const withUser = defineMiddleware(() => ({ user: { id: "u42" } }));
     const ownerGuard = defineMiddleware<
       void,
-      { extensions: { user: { id: string } }; params: { id: string } }
+      {
+        extensions: { user: { id: string } };
+        params: { id: string };
+      }
     >(({ extensions, params }) => {
       if (extensions.user.id !== params.id) {
         throw Object.assign(new Error("Forbidden"), { status: 403 });
@@ -1106,5 +1152,69 @@ describe("toHonoRouter - SSE", () => {
     const res = await toHonoRouter(built).request("/stream/1");
     const text = await res.text();
     expect(text).toContain('data: {"type":"message","text":"welcome"}');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Undeclared request data is not passed through
+// ---------------------------------------------------------------------------
+
+describe("toHonoRouter - undeclared request data", () => {
+  it("drops query params when the pact declares no query schema", async () => {
+    let seen: unknown;
+    const built = createRouter(GetUserPacts).routes({
+      getById: (route) =>
+        route.handler(({ query }) => {
+          seen = query;
+          return { status: 200, body: { name: "user" } };
+        }),
+    });
+
+    const res = await toHonoRouter(built).request("/users/1?sneaky=value");
+    expect(res.status).toBe(200);
+    expect(seen).toEqual({});
+  });
+
+  it("exposes the raw query on c.req for deliberate access", async () => {
+    let raw: unknown;
+    const built = createRouter(GetUserPacts).routes({
+      getById: (route) =>
+        route.handler(({ c }) => {
+          raw = c.req.query();
+          return { status: 200, body: { name: "user" } };
+        }),
+    });
+
+    await toHonoRouter(built).request("/users/1?sneaky=value");
+    expect(raw).toEqual({ sneaky: "value" });
+  });
+
+  it("drops the body when the pact declares no request schema", async () => {
+    let seen: unknown = "untouched";
+    const built = createRouter(GetUserPacts).routes({
+      getById: (route) =>
+        route.handler((ctx) => {
+          seen = (ctx as { body?: unknown }).body;
+          return { status: 200, body: { name: "user" } };
+        }),
+    });
+
+    const res = await toHonoRouter(built).request("/users/1");
+    expect(res.status).toBe(200);
+    expect(seen).toBeUndefined();
+  });
+
+  it("strips undeclared keys from a validated query", async () => {
+    let seen: unknown;
+    const built = createRouter(SearchUsersPacts).routes({
+      search: (route) =>
+        route.handler(({ query }) => {
+          seen = query;
+          return { status: 200, body: { name: "user" } };
+        }),
+    });
+
+    await toHonoRouter(built).request("/users/search?q=leon&sneaky=value");
+    expect(seen).toEqual({ q: "leon" });
   });
 });

@@ -5,6 +5,7 @@ import {
   type RequiredBody,
   type RequiredExtensions,
   type RequiredParams,
+  type RequiredQuery,
   RouterBuilder,
 } from "@routepact/core";
 import type { MiddlewareHandler } from "hono";
@@ -28,6 +29,7 @@ export function defineMiddleware<
       HonoFrameworkContext,
       RequiredExtensions<TRequirements>,
       RequiredParams<TRequirements>,
+      RequiredQuery<TRequirements>,
       RequiredBody<TRequirements>
     >,
   ) => TAdds | Promise<TAdds>,
@@ -36,6 +38,7 @@ export function defineMiddleware<
     HonoFrameworkContext,
     RequiredExtensions<TRequirements>,
     RequiredParams<TRequirements>,
+    RequiredQuery<TRequirements>,
     RequiredBody<TRequirements>
   >,
 ) => TAdds | Promise<TAdds> {

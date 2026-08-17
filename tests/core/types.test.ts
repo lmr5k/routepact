@@ -165,8 +165,10 @@ describe("PactRequest", () => {
     }>();
   });
 
-  it("is never when no request schema", () => {
-    expectTypeOf<RouteRequest<(typeof getPact)["get"]>>().toBeNever();
+  it("is undefined when no request schema", () => {
+    expectTypeOf<
+      RouteRequest<(typeof getPact)["get"]>
+    >().toEqualTypeOf<undefined>();
   });
 });
 

@@ -5,6 +5,7 @@ import {
   type RequiredBody,
   type RequiredExtensions,
   type RequiredParams,
+  type RequiredQuery,
   RouterBuilder,
 } from "@routepact/core";
 import type { RequestHandler } from "express";
@@ -26,6 +27,7 @@ export function defineMiddleware<
       ExpressFrameworkContext,
       RequiredExtensions<TRequirements>,
       RequiredParams<TRequirements>,
+      RequiredQuery<TRequirements>,
       RequiredBody<TRequirements>
     >,
   ) => TAdds | Promise<TAdds>,
@@ -34,6 +36,7 @@ export function defineMiddleware<
     ExpressFrameworkContext,
     RequiredExtensions<TRequirements>,
     RequiredParams<TRequirements>,
+    RequiredQuery<TRequirements>,
     RequiredBody<TRequirements>
   >,
 ) => TAdds | Promise<TAdds> {

@@ -122,8 +122,8 @@ route.handler(async ({ sendEvent, c }) => {
 | Property     | Type                          | Description                                                                        |
 | ------------ | ----------------------------- | ---------------------------------------------------------------------------------- |
 | `params`     | inferred from path string     | Path parameters (e.g. `{ id: string }` for `/posts/:id`). `{}` if no params.      |
-| `query`      | inferred from `query` schema  | Validated query parameters. `{}` if the pact has no `query` schema.               |
-| `body`       | inferred from `request` schema | Parsed and validated request body. `never` if the pact has no `request` schema.  |
+| `query`      | inferred from `query` schema  | Validated query parameters. `{}` if the pact has no `query` schema — undeclared params are not passed through. |
+| `body`       | inferred from `request` schema | Parsed and validated request body. `undefined` if the pact has no `request` schema. |
 | `extensions` | merged middleware returns     | Typed object with all additions returned by upstream middleware. `{}` if none.     |
 | `c`          | `Context`                     | Hono `Context` — use for headers, cookies, raw request/response, etc.             |
 
@@ -207,7 +207,7 @@ defineMiddleware<TAdds, TRequirements>(fn)
 | Parameter | Default | Description |
 | --- | --- | --- |
 | `TAdds` | `void` | Object added to `extensions`, or `void` for guards that add nothing |
-| `TRequirements` | `{}` | Config object with optional `extensions` (shape `extensions` must have), `params` (path params that must be present), and/or `body` (shape the request body must have) |
+| `TRequirements` | `{}` | Config object with optional `extensions` (shape `extensions` must have), `params` (path params that must be present), `query` (shape the query must have), and/or `body` (shape the request body must have) |
 
 **Guard that requires a prior extension and a specific path param:**
 
@@ -389,7 +389,7 @@ app.onError((error, c) => {
 | ------------------------- | ------------------------------------------------------------------------- |
 | `createRouter(pact)`      | Creates a `RouterBuilder` typed for Hono                                  |
 | `toHonoRouter(built)`     | Converts a `BuiltRouter` into a Hono app instance                         |
-| `defineMiddleware<TAdds, TRequirements>(fn)` | Creates a reusable typed middleware with Hono framework context; `TRequirements` is a config object with optional `extensions` and `params` fields |
+| `defineMiddleware<TAdds, TRequirements>(fn)` | Creates a reusable typed middleware with Hono framework context; `TRequirements` is a config object with optional `extensions`, `params`, `query`, and `body` fields |
 | `ValidationError`         | Base class — has `status` and `cause: StandardSchemaV1.Issue[]`           |
 | `RequestValidationError`  | Thrown on invalid request body or query (400)                             |
 | `ResponseValidationError` | Thrown on invalid response body (500)                                     |

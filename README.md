@@ -21,6 +21,8 @@ TypeScript enforces that the handler response type, request validation schema, a
 
 Every non-SSE route declares a `response` map keyed by HTTP status code (`{ 200: schema, 404: schema }`), so each status has its own validated body type. The handler return and the client result are a discriminated union over those statuses — narrow on `status` to access the matching `body`. Use `null` for a status that carries no body (e.g. `{ 204: null }`). The client can also be given `defaultResponses` — fallback schemas for statuses shared across your whole API (a common error envelope, `401`, `429`) — so each pact doesn't have to redeclare them.
 
+The pact is also the boundary at runtime: anything it does not declare never reaches your middleware or handlers. A route with no `query` schema sees `{}` even if the client sent parameters, and a route with no `request` schema sees `body` as `undefined` even if the client sent a payload — so unvalidated input can't leak in by accident. The raw request stays available on the framework object (`ctx.req` / `ctx.c`) when you deliberately want it.
+
 Routes marked with `sse: true` become Server-Sent Event endpoints. Instead of `response`, they declare an `events` schema; the handler receives a `sendEvent` function and streams validated events to the client — discriminated union schemas are a natural fit for typed event streams.
 
 ## Installation

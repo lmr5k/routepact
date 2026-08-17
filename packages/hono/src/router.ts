@@ -101,7 +101,7 @@ export function toHonoRouter(
         const validationMiddleware: MiddlewareHandler = async (c, next) => {
           const query = route.query
             ? await validateQuery(route.query, collapseSingleValues(c.req))
-            : c.req.query();
+            : {};
 
           const rawBody = route.request
             ? await c.req.json().catch(() => undefined)
@@ -126,8 +126,7 @@ export function toHonoRouter(
                   {};
                 const params = c.req.param();
                 const query =
-                  (c.get(ROUTEPACT_QUERY) as Record<string, unknown>) ??
-                  c.req.query();
+                  (c.get(ROUTEPACT_QUERY) as Record<string, unknown>) ?? {};
                 const body = c.get(ROUTEPACT_BODY);
                 const result = await middleware.fn({
                   extensions,
@@ -156,7 +155,7 @@ export function toHonoRouter(
             async (c) =>
               streamSSE(c, async (stream) => {
                 const params = c.req.param();
-                const query = c.get(ROUTEPACT_QUERY) ?? c.req.query();
+                const query = c.get(ROUTEPACT_QUERY) ?? {};
                 const body = c.get(ROUTEPACT_BODY);
                 const extensions = c.get(ROUTEPACT_EXTENSIONS) ?? {};
 
@@ -185,7 +184,7 @@ export function toHonoRouter(
             every(...honoMiddlewares),
             async (c) => {
               const params = c.req.param();
-              const query = c.get(ROUTEPACT_QUERY) ?? c.req.query();
+              const query = c.get(ROUTEPACT_QUERY) ?? {};
               const body = c.get(ROUTEPACT_BODY);
               const extensions = c.get(ROUTEPACT_EXTENSIONS) ?? {};
 

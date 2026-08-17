@@ -76,23 +76,31 @@ export type RequiredParams<T extends MiddlewareRequirements> = T extends {
   ? Params
   : Record<never, never>;
 
+export type RequiredQuery<T extends MiddlewareRequirements> = T extends {
+  query: infer Query extends Record<string, unknown>;
+}
+  ? Query
+  : Record<never, never>;
+
 export type RequiredBody<T extends MiddlewareRequirements> = T extends {
   body: infer Body extends Record<string, unknown>;
 }
   ? Body
-  : never;
+  : unknown;
 
 export type MiddlewareRequirementsContext<
   TFrameworkContext,
   TRequiredExtensions extends Record<string, unknown>,
   TRequiredParams extends Record<string, string>,
-  TRequiredBody extends Record<string, unknown> | never = never,
+  TRequiredQuery extends Record<string, unknown>,
+  TRequiredBody extends Record<string, unknown> | unknown = unknown,
 > = Prettify<
   {
     extensions: TRequiredExtensions;
     params: TRequiredParams;
-  } & ([TRequiredBody] extends [never] ? unknown : { body: TRequiredBody }) &
-    TFrameworkContext
+    query: TRequiredQuery;
+    body: TRequiredBody;
+  } & TFrameworkContext
 >;
 
 export type MiddlewareContext<
@@ -160,7 +168,8 @@ export interface FinalizedRoute<
     TExtension
   >[];
   _handler: (
-    ctx: HandlerContext<AnyPactRoute, TExtension, TFrameworkContext>,
+    // biome-ignore lint/suspicious/noExplicitAny: route type is erased once finalized
+    ctx: any,
   ) => unknown;
 }
 
@@ -199,12 +208,12 @@ export type ExpectedParams<T extends string> = Prettify<{
 export type RouteRequest<TPact extends AnyPactRoute> =
   TPact["request"] extends StandardSchemaObject
     ? StandardSchemaV1.InferOutput<TPact["request"]>
-    : never;
+    : undefined;
 
 export type RouteInputRequest<TPact extends AnyPactRoute> =
   TPact["request"] extends StandardSchemaObject
     ? StandardSchemaV1.InferInput<TPact["request"]>
-    : never;
+    : undefined;
 
 export type RouteParams<TPact extends AnyPactRoute> =
   HasParams<TPact["path"]> extends true

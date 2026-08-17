@@ -620,6 +620,49 @@ describe("toExpressRouter - defineMiddleware with requirements", () => {
     expect(res.body.name).toBe("u1");
   });
 
+  it("accesses a required body at runtime", async () => {
+    const captureName = defineMiddleware<
+      { capturedName: string },
+      { body: { name: string } }
+    >(({ body }) => ({ capturedName: body.name }));
+
+    let seen: string | undefined;
+    const built = createRouter(CreateUserPacts).routes({
+      create: (route) =>
+        route.use(captureName).handler(({ extensions }) => {
+          seen = extensions.capturedName;
+          return { status: 204 };
+        }),
+    });
+
+    const res = await supertest(makeApp(toExpressRouter(built)))
+      .post("/users")
+      .send({ name: "leon" });
+    expect(res.status).toBe(204);
+    expect(seen).toBe("leon");
+  });
+
+  it("accesses a required query at runtime", async () => {
+    const captureQ = defineMiddleware<
+      { capturedQ: string },
+      { query: { q: string } }
+    >(({ query }) => ({ capturedQ: query.q }));
+
+    const built = createRouter(SearchUsersPacts).routes({
+      search: (route) =>
+        route.use(captureQ).handler(({ extensions }) => ({
+          status: 200,
+          body: { name: extensions.capturedQ },
+        })),
+    });
+
+    const res = await supertest(makeApp(toExpressRouter(built))).get(
+      "/users/search?q=leon",
+    );
+    expect(res.status).toBe(200);
+    expect(res.body.name).toBe("leon");
+  });
+
   it("accesses a required param at runtime", async () => {
     const captureId = defineMiddleware<
       { capturedParamId: string },
@@ -1049,5 +1092,77 @@ describe("toExpressRouter - SSE", () => {
       "/stream/1",
     );
     expect(res.text).toContain('data: {"type":"message","text":"welcome"}');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Undeclared request data is not passed through
+// ---------------------------------------------------------------------------
+
+describe("toExpressRouter - undeclared request data", () => {
+  it("drops query params when the pact declares no query schema", async () => {
+    let seen: unknown;
+    const built = createRouter(GetUserPacts).routes({
+      getById: (route) =>
+        route.handler(({ query }) => {
+          seen = query;
+          return { status: 200, body: { name: "user" } };
+        }),
+    });
+
+    const res = await supertest(makeApp(toExpressRouter(built))).get(
+      "/users/1?sneaky=value",
+    );
+    expect(res.status).toBe(200);
+    expect(seen).toEqual({});
+  });
+
+  it("exposes the raw query on req for deliberate access", async () => {
+    let raw: unknown;
+    const built = createRouter(GetUserPacts).routes({
+      getById: (route) =>
+        route.handler(({ req }) => {
+          raw = req.query;
+          return { status: 200, body: { name: "user" } };
+        }),
+    });
+
+    await supertest(makeApp(toExpressRouter(built))).get(
+      "/users/1?sneaky=value",
+    );
+    expect(raw).toEqual({ sneaky: "value" });
+  });
+
+  it("drops the body when the pact declares no request schema", async () => {
+    let seen: unknown = "untouched";
+    const built = createRouter(GetUserPacts).routes({
+      getById: (route) =>
+        route.handler((ctx) => {
+          seen = (ctx as { body?: unknown }).body;
+          return { status: 200, body: { name: "user" } };
+        }),
+    });
+
+    const res = await supertest(makeApp(toExpressRouter(built)))
+      .get("/users/1")
+      .send({ sneaky: "value" });
+    expect(res.status).toBe(200);
+    expect(seen).toBeUndefined();
+  });
+
+  it("strips undeclared keys from a validated query", async () => {
+    let seen: unknown;
+    const built = createRouter(SearchUsersPacts).routes({
+      search: (route) =>
+        route.handler(({ query }) => {
+          seen = query;
+          return { status: 200, body: { name: "user" } };
+        }),
+    });
+
+    await supertest(makeApp(toExpressRouter(built))).get(
+      "/users/search?q=leon&sneaky=value",
+    );
+    expect(seen).toEqual({ q: "leon" });
   });
 });
