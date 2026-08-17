@@ -2,8 +2,10 @@ import {
   type AnyPact,
   type MiddlewareRequirements,
   type MiddlewareRequirementsContext,
+  type RequiredBody,
   type RequiredExtensions,
   type RequiredParams,
+  type RequiredQuery,
   RouterBuilder,
 } from "@routepact/core";
 import type { RequestHandler } from "express";
@@ -24,14 +26,18 @@ export function defineMiddleware<
     ctx: MiddlewareRequirementsContext<
       ExpressFrameworkContext,
       RequiredExtensions<TRequirements>,
-      RequiredParams<TRequirements>
+      RequiredParams<TRequirements>,
+      RequiredQuery<TRequirements>,
+      RequiredBody<TRequirements>
     >,
   ) => TAdds | Promise<TAdds>,
 ): (
   ctx: MiddlewareRequirementsContext<
     ExpressFrameworkContext,
     RequiredExtensions<TRequirements>,
-    RequiredParams<TRequirements>
+    RequiredParams<TRequirements>,
+    RequiredQuery<TRequirements>,
+    RequiredBody<TRequirements>
   >,
 ) => TAdds | Promise<TAdds> {
   return fn;

@@ -58,12 +58,14 @@ export type AnyPact = Record<string, AnyPactRoute>;
 // --- Builder type defintions --------------------------------------------------------
 
 export type MiddlewareRequirements = {
-  requires?: Record<string, unknown>;
+  extensions?: Record<string, unknown>;
   params?: Record<string, string>;
+  query?: Record<string, unknown>;
+  body?: Record<string, unknown>;
 };
 
 export type RequiredExtensions<T extends MiddlewareRequirements> = T extends {
-  requires: infer Extensions extends Record<string, unknown>;
+  extensions: infer Extensions extends Record<string, unknown>;
 }
   ? Extensions
   : Record<string, unknown>;
@@ -74,14 +76,30 @@ export type RequiredParams<T extends MiddlewareRequirements> = T extends {
   ? Params
   : Record<never, never>;
 
+export type RequiredQuery<T extends MiddlewareRequirements> = T extends {
+  query: infer Query extends Record<string, unknown>;
+}
+  ? Query
+  : Record<never, never>;
+
+export type RequiredBody<T extends MiddlewareRequirements> = T extends {
+  body: infer Body extends Record<string, unknown>;
+}
+  ? Body
+  : unknown;
+
 export type MiddlewareRequirementsContext<
   TFrameworkContext,
   TRequiredExtensions extends Record<string, unknown>,
   TRequiredParams extends Record<string, string>,
+  TRequiredQuery extends Record<string, unknown>,
+  TRequiredBody extends Record<string, unknown> | unknown = unknown,
 > = Prettify<
   {
     extensions: TRequiredExtensions;
     params: TRequiredParams;
+    query: TRequiredQuery;
+    body: TRequiredBody;
   } & TFrameworkContext
 >;
 
@@ -150,7 +168,8 @@ export interface FinalizedRoute<
     TExtension
   >[];
   _handler: (
-    ctx: HandlerContext<AnyPactRoute, TExtension, TFrameworkContext>,
+    // biome-ignore lint/suspicious/noExplicitAny: route type is erased once finalized
+    ctx: any,
   ) => unknown;
 }
 
@@ -189,12 +208,12 @@ export type ExpectedParams<T extends string> = Prettify<{
 export type RouteRequest<TPact extends AnyPactRoute> =
   TPact["request"] extends StandardSchemaObject
     ? StandardSchemaV1.InferOutput<TPact["request"]>
-    : never;
+    : undefined;
 
 export type RouteInputRequest<TPact extends AnyPactRoute> =
   TPact["request"] extends StandardSchemaObject
     ? StandardSchemaV1.InferInput<TPact["request"]>
-    : never;
+    : undefined;
 
 export type RouteParams<TPact extends AnyPactRoute> =
   HasParams<TPact["path"]> extends true

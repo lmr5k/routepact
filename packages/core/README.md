@@ -154,6 +154,16 @@ const list = {
 await request(PostPacts.list, { query: { sort: "createdAt" } });
 ```
 
+## Undeclared request data
+
+The pact is the contract: anything it does not declare is not handed to your middleware and handlers.
+
+- A route with no `query` schema gets `ctx.query === {}`, even if the client sent query parameters.
+- A route with a `query` schema gets only the keys that schema declares — extras are stripped by validation.
+- A route with no `request` schema gets `ctx.body === undefined`, even if the client sent a payload.
+
+This keeps unvalidated, client-controlled input from reaching your code by accident. When you deliberately need the raw request, the framework object is still on the context — `ctx.req` for Express, `ctx.c` for Hono.
+
 ## Validation errors
 
 | Error class               | Status | When                                          |
@@ -178,10 +188,10 @@ Both extend `ValidationError` and expose a `cause` property with the Standard Sc
 | `BuiltRouter`                   | The result of calling `.routes()` on a `RouterBuilder` — passed to `toExpressRouter` / `toHonoRouter` |
 | `FinalizedRoute`                | The result of calling `.handler()` on a `RouteBuilder`                                               |
 | `MiddlewareContext`             | Context object passed to `.use()` callbacks — includes `params`, `query`, `body`, `extensions`, plus framework properties |
-| `MiddlewareRequirementsContext` | Context type used by `defineMiddleware` — narrows `extensions` and `params` based on declared requirements |
+| `MiddlewareRequirementsContext` | Context type used by `defineMiddleware` — narrows `extensions`, `params`, `query`, and `body` based on declared requirements |
 | `HandlerContext`                | Context object passed to `.handler()` callbacks — same shape as `MiddlewareContext`, plus `sendEvent` (typed to the `events` schema) when `sse: true` |
 | `RouteHandlerResult<TPact>`     | Return type of a handler — a `{ status; body }` discriminated union over the declared statuses (`body` optional for `null` statuses); `void` for SSE routes |
-| `RouteRequest<TPact>`           | Inferred output type of the request schema — `never` if the pact has no `request` schema            |
+| `RouteRequest<TPact>`           | Inferred output type of the request schema — `undefined` if the pact has no `request` schema        |
 | `RouteParams<TPact>`            | Inferred path parameter record — `{}` if the path has no `:param` segments                          |
 | `RouteQuery<TPact>`             | Inferred output type of the query schema — `{}` if the pact has no `query` schema                   |
 | `RouteResponse<TPact>`          | Union of every status's inferred body type (`undefined` for `null` statuses)                        |

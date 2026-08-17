@@ -3,6 +3,7 @@ import {
   exhaustiveGuard,
   type HttpMethod,
   isFinalizedRoute,
+  validateQuery,
   validateRequest,
   validateResponse,
 } from "@routepact/core";
@@ -81,12 +82,12 @@ export function toExpressRouter(
         ) => {
           try {
             const query = route.query
-              ? await validateRequest(route.query, req.query)
-              : req.query;
+              ? await validateQuery(route.query, req.query)
+              : {};
 
             const body = route.request
               ? await validateRequest(route.request, req.body)
-              : req.body;
+              : undefined;
 
             req._routepact = { ...req._routepact, query, body };
             next();
@@ -113,8 +114,8 @@ export function toExpressRouter(
                   ),
                 );
 
-                const query = req._routepact?.query ?? req.query;
-                const body = req._routepact?.body ?? req.body;
+                const query = req._routepact?.query ?? {};
+                const body = req._routepact?.body;
 
                 const result = await middleware.fn({
                   extensions,
@@ -161,8 +162,8 @@ export function toExpressRouter(
                       !Array.isArray(entry[1]),
                   ),
                 );
-                const query = req._routepact?.query ?? req.query;
-                const body = req._routepact?.body ?? req.body;
+                const query = req._routepact?.query ?? {};
+                const body = req._routepact?.body;
                 const extensions = req._routepact?.extensions ?? {};
 
                 const sendEvent = async (data: unknown) => {
@@ -204,8 +205,8 @@ export function toExpressRouter(
                   ),
                 );
 
-                const query = req._routepact?.query ?? req.query;
-                const body = req._routepact?.body ?? req.body;
+                const query = req._routepact?.query ?? {};
+                const body = req._routepact?.body;
 
                 const extensions = req._routepact?.extensions ?? {};
 
