@@ -150,6 +150,7 @@ export function prepareRoutes<
 >(
   // biome-ignore lint/suspicious/noExplicitAny: extensions are not known here
   built: BuiltRouter<TFrameworkContext, TNativeMiddleware, any>,
+  options?: RouterOptions,
 ): PreparedRoute<TFrameworkContext, TNativeMiddleware>[] {
   if (typeof built?.pact !== "object" || built.pact === null) {
     throw new Error(
@@ -201,6 +202,10 @@ export function prepareRoutes<
     });
   }
 
+  if (!options?.onStreamError && prepared.some(({ route }) => route.sse)) {
+    issues.push("this router has SSE routes but no `onStreamError` option.");
+  }
+
   if (issues.length > 0) {
     throw new Error(
       `Invalid pact router:\n${issues.map((issue) => `  - ${issue}`).join("\n")}`,
@@ -208,6 +213,17 @@ export function prepareRoutes<
   }
 
   return prepared;
+}
+
+// --- Stream failures ------------------------------------------------------
+
+export interface RouterOptions {
+  /**
+   * Called when an SSE handler fails after the response has already begun.
+   *
+   * Required for a router with SSE routes.
+   */
+  onStreamError?: (error: unknown) => void;
 }
 
 // --- Inbound boundary -----------------------------------------------------

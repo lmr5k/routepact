@@ -55,9 +55,11 @@ const built = createRouter(PostPacts).routes({
 export default toHonoRouter(built);
 ```
 
-### `toHonoRouter(built)`
+### `toHonoRouter(built, options?)`
 
-Converts a `BuiltRouter` into a Hono app instance. Throws `"API Router Setup Failed"` if any handler is missing or a duplicate route is detected.
+Converts a `BuiltRouter` into a Hono app instance. The pact is validated here, so this throws `"API Router Setup Failed"` at boot — before the server accepts traffic — if a handler is missing, a route is duplicated, or the pact itself is malformed. The error lists every problem found, not just the first.
+
+`options` takes `onStreamError`, which is required when the pact has SSE routes. See [SSE handler failures](#error-handling).
 
 ### Handler return value
 
@@ -97,6 +99,11 @@ const built = createRouter(EventPacts).routes({
       await sendEvent({ type: "ping", timestamp: Date.now() });
       // handler returns void — stream closes when the function resolves
     }),
+});
+
+export default toHonoRouter(built, {
+  // Required for SSE routes — see "SSE handler failures" below.
+  onStreamError: (error) => logger.error({ error }, "SSE stream failed"),
 });
 ```
 
@@ -357,6 +364,16 @@ Note this covers request *bodies* only. A `GET` or `DELETE` route with side effe
 **Array query params** — a query string carries no arity, so the pact decides it. Declare `query: z.object({ tags: z.array(z.string()) })` and `?tags=a&tags=b` arrives as `["a", "b"]`, while a lone `?tags=a` still arrives as `["a"]`. Scalar params declared alongside arrays keep their single value.
 
 **Response validation** — the handler's `body` is validated against the schema for the status it returned. A status mapped to `null` (or returned with no body) skips validation. On failure, a `ResponseValidationError` (status 500) is thrown.
+
+**SSE handler failures** — once the first event is written the headers are on the wire, so a later failure cannot become an error status and never reaches `app.onError`. Routepact closes the stream and passes the error to `onStreamError`. This is the only place these errors surface, so wire it to your logger:
+
+```ts
+const app = toHonoRouter(built, {
+  onStreamError: (error) => logger.error({ error }, "SSE stream failed"),
+});
+```
+
+This is required for any router with SSE routes — routepact will not log on your behalf, and silently dropping these errors is how they get lost in production. Pass `() => {}` to discard them deliberately; the router refuses to build otherwise, so you find out at boot rather than at 3am. The client sees the events sent before the failure and then a closed stream — an `EventSource` will reconnect, so a handler that fails deterministically will be retried.
 
 Register an error handler on the Hono app to format validation errors:
 

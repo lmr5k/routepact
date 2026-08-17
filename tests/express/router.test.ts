@@ -135,6 +135,8 @@ const GetAndPatchUserPacts = definePact({
   },
 });
 
+const sseOptions = { onStreamError: () => {} };
+
 // ---------------------------------------------------------------------------
 // Test helpers
 // ---------------------------------------------------------------------------
@@ -1050,9 +1052,9 @@ describe("toExpressRouter - SSE", () => {
         }),
     });
 
-    const res = await supertest(makeApp(toExpressRouter(built))).get(
-      "/stream/1",
-    );
+    const res = await supertest(
+      makeApp(toExpressRouter(built, sseOptions)),
+    ).get("/stream/1");
     expect(res.status).toBe(200);
     expect(res.headers["content-type"]).toContain("text/event-stream");
   });
@@ -1065,9 +1067,9 @@ describe("toExpressRouter - SSE", () => {
         }),
     });
 
-    const res = await supertest(makeApp(toExpressRouter(built))).get(
-      "/stream/1",
-    );
+    const res = await supertest(
+      makeApp(toExpressRouter(built, sseOptions)),
+    ).get("/stream/1");
     expect(res.text).toContain('data: {"type":"message","text":"hello"}');
   });
 
@@ -1079,9 +1081,9 @@ describe("toExpressRouter - SSE", () => {
         }),
     });
 
-    const res = await supertest(makeApp(toExpressRouter(built))).get(
-      "/stream/42",
-    );
+    const res = await supertest(
+      makeApp(toExpressRouter(built, sseOptions)),
+    ).get("/stream/42");
     expect(res.text).toContain('data: {"type":"message","text":"42"}');
   });
 
@@ -1094,9 +1096,9 @@ describe("toExpressRouter - SSE", () => {
         }),
     });
 
-    const res = await supertest(makeApp(toExpressRouter(built))).get(
-      "/stream/1",
-    );
+    const res = await supertest(
+      makeApp(toExpressRouter(built, sseOptions)),
+    ).get("/stream/1");
     expect(res.text).toContain('data: {"type":"message","text":"hello"}');
     expect(res.text).toContain('data: {"type":"ping","timestamp":1234}');
   });
@@ -1111,9 +1113,9 @@ describe("toExpressRouter - SSE", () => {
         }),
     });
 
-    const res = await supertest(makeApp(toExpressRouter(built))).get(
-      "/stream/1",
-    );
+    const res = await supertest(
+      makeApp(toExpressRouter(built, sseOptions)),
+    ).get("/stream/1");
     const firstIdx = res.text.indexOf('"text":"first"');
     const pingIdx = res.text.indexOf('"type":"ping"');
     const lastIdx = res.text.indexOf('"text":"last"');
@@ -1131,9 +1133,9 @@ describe("toExpressRouter - SSE", () => {
           }),
       });
 
-    const res = await supertest(makeApp(toExpressRouter(built))).get(
-      "/stream/1",
-    );
+    const res = await supertest(
+      makeApp(toExpressRouter(built, sseOptions)),
+    ).get("/stream/1");
     expect(res.text).toContain('data: {"type":"message","text":"welcome"}');
   });
 });
@@ -1153,9 +1155,9 @@ describe("toExpressRouter - undeclared request data", () => {
         }),
     });
 
-    const res = await supertest(makeApp(toExpressRouter(built))).get(
-      "/users/1?sneaky=value",
-    );
+    const res = await supertest(
+      makeApp(toExpressRouter(built, sseOptions)),
+    ).get("/users/1?sneaky=value");
     expect(res.status).toBe(200);
     expect(seen).toEqual({});
   });
@@ -1170,7 +1172,7 @@ describe("toExpressRouter - undeclared request data", () => {
         }),
     });
 
-    await supertest(makeApp(toExpressRouter(built))).get(
+    await supertest(makeApp(toExpressRouter(built, sseOptions))).get(
       "/users/1?sneaky=value",
     );
     expect(raw).toEqual({ sneaky: "value" });
@@ -1186,7 +1188,7 @@ describe("toExpressRouter - undeclared request data", () => {
         }),
     });
 
-    const res = await supertest(makeApp(toExpressRouter(built)))
+    const res = await supertest(makeApp(toExpressRouter(built, sseOptions)))
       .get("/users/1")
       .send({ sneaky: "value" });
     expect(res.status).toBe(200);
@@ -1203,7 +1205,7 @@ describe("toExpressRouter - undeclared request data", () => {
         }),
     });
 
-    await supertest(makeApp(toExpressRouter(built))).get(
+    await supertest(makeApp(toExpressRouter(built, sseOptions))).get(
       "/users/search?q=leon&sneaky=value",
     );
     expect(seen).toEqual({ q: "leon" });

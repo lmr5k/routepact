@@ -20,6 +20,8 @@ const SseEventSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("ping"), timestamp: z.number() }),
 ]);
 
+const sseOptions = { onStreamError: () => {} };
+
 const SsePacts = definePact({
   stream: {
     path: "/stream/:id",
@@ -1121,7 +1123,7 @@ describe("toHonoRouter - SSE", () => {
         }),
     });
 
-    const res = await toHonoRouter(built).request("/stream/1");
+    const res = await toHonoRouter(built, sseOptions).request("/stream/1");
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toContain("text/event-stream");
   });
@@ -1134,7 +1136,7 @@ describe("toHonoRouter - SSE", () => {
         }),
     });
 
-    const res = await toHonoRouter(built).request("/stream/1");
+    const res = await toHonoRouter(built, sseOptions).request("/stream/1");
     const text = await res.text();
     expect(text).toContain('data: {"type":"message","text":"hello"}');
   });
@@ -1147,7 +1149,7 @@ describe("toHonoRouter - SSE", () => {
         }),
     });
 
-    const res = await toHonoRouter(built).request("/stream/42");
+    const res = await toHonoRouter(built, sseOptions).request("/stream/42");
     const text = await res.text();
     expect(text).toContain('data: {"type":"message","text":"42"}');
   });
@@ -1161,7 +1163,7 @@ describe("toHonoRouter - SSE", () => {
         }),
     });
 
-    const res = await toHonoRouter(built).request("/stream/1");
+    const res = await toHonoRouter(built, sseOptions).request("/stream/1");
     const text = await res.text();
     expect(text).toContain('data: {"type":"message","text":"hello"}');
     expect(text).toContain('data: {"type":"ping","timestamp":1234}');
@@ -1177,7 +1179,7 @@ describe("toHonoRouter - SSE", () => {
         }),
     });
 
-    const res = await toHonoRouter(built).request("/stream/1");
+    const res = await toHonoRouter(built, sseOptions).request("/stream/1");
     const text = await res.text();
     const firstIdx = text.indexOf('"text":"first"');
     const pingIdx = text.indexOf('"type":"ping"');
@@ -1196,7 +1198,7 @@ describe("toHonoRouter - SSE", () => {
           }),
       });
 
-    const res = await toHonoRouter(built).request("/stream/1");
+    const res = await toHonoRouter(built, sseOptions).request("/stream/1");
     const text = await res.text();
     expect(text).toContain('data: {"type":"message","text":"welcome"}');
   });
@@ -1217,7 +1219,9 @@ describe("toHonoRouter - undeclared request data", () => {
         }),
     });
 
-    const res = await toHonoRouter(built).request("/users/1?sneaky=value");
+    const res = await toHonoRouter(built, sseOptions).request(
+      "/users/1?sneaky=value",
+    );
     expect(res.status).toBe(200);
     expect(seen).toEqual({});
   });
@@ -1232,7 +1236,7 @@ describe("toHonoRouter - undeclared request data", () => {
         }),
     });
 
-    await toHonoRouter(built).request("/users/1?sneaky=value");
+    await toHonoRouter(built, sseOptions).request("/users/1?sneaky=value");
     expect(raw).toEqual({ sneaky: "value" });
   });
 
@@ -1246,7 +1250,7 @@ describe("toHonoRouter - undeclared request data", () => {
         }),
     });
 
-    const res = await toHonoRouter(built).request("/users/1");
+    const res = await toHonoRouter(built, sseOptions).request("/users/1");
     expect(res.status).toBe(200);
     expect(seen).toBeUndefined();
   });
@@ -1261,7 +1265,9 @@ describe("toHonoRouter - undeclared request data", () => {
         }),
     });
 
-    await toHonoRouter(built).request("/users/search?q=leon&sneaky=value");
+    await toHonoRouter(built, sseOptions).request(
+      "/users/search?q=leon&sneaky=value",
+    );
     expect(seen).toEqual({ q: "leon" });
   });
 });

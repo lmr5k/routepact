@@ -3,6 +3,7 @@ import {
   exhaustiveGuard,
   type HttpMethod,
   prepareRoutes,
+  type RouterOptions,
   resolveInput,
   resolveResponse,
   validateResponse,
@@ -48,12 +49,14 @@ function scalarParams(req: RoutePactRequest): Record<string, string> {
 export function toExpressRouter(
   // biome-ignore lint/suspicious/noExplicitAny: extensions are not known here
   built: BuiltRouter<ExpressFrameworkContext, RequestHandler, any>,
+  options?: RouterOptions,
 ): express.Router {
   const router = express.Router();
 
   try {
     for (const { route, method, middlewares, handler } of prepareRoutes(
       built,
+      options,
     )) {
       try {
         const validationMiddleware: express.RequestHandler = async (
@@ -145,6 +148,13 @@ export function toExpressRouter(
 
                 res.end();
               } catch (error) {
+                if (res.headersSent) {
+                  if (!res.writableEnded) {
+                    res.end();
+                  }
+                  options?.onStreamError?.(error);
+                  return;
+                }
                 next(error);
               }
             },

@@ -4,6 +4,7 @@ import {
   type HttpMethod,
   prepareRoutes,
   RequestValidationError,
+  type RouterOptions,
   resolveInput,
   resolveResponse,
   validateResponse,
@@ -57,12 +58,14 @@ function registerHttpMethod(
 export function toHonoRouter(
   // biome-ignore lint/suspicious/noExplicitAny: extensions are not known here
   built: BuiltRouter<HonoFrameworkContext, MiddlewareHandler, any>,
+  options?: RouterOptions,
 ): Hono {
   const app = new Hono();
 
   try {
     for (const { route, method, middlewares, handler } of prepareRoutes(
       built,
+      options,
     )) {
       try {
         const validationMiddleware: MiddlewareHandler = async (c, next) => {
@@ -122,22 +125,29 @@ export function toHonoRouter(
             validationMiddleware,
             every(...honoMiddlewares),
             async (c) =>
-              streamSSE(c, async (stream) => {
-                const sendEvent = async (data: unknown) => {
-                  const value = await validateResponse(route.events, data);
-                  await stream.writeSSE({ data: JSON.stringify(value) });
-                };
+              streamSSE(
+                c,
+                async (stream) => {
+                  const sendEvent = async (data: unknown) => {
+                    const value = await validateResponse(route.events, data);
+                    await stream.writeSSE({ data: JSON.stringify(value) });
+                  };
 
-                await handler({
-                  params: c.req.param(),
-                  query: c.get(ROUTEPACT_QUERY) ?? {},
-                  body: c.get(ROUTEPACT_BODY),
-                  extensions: c.get(ROUTEPACT_EXTENSIONS) ?? {},
-                  sendEvent,
-                  c,
-                  // biome-ignore lint/suspicious/noExplicitAny: framework ctx cast
-                } as any);
-              }),
+                  await handler({
+                    params: c.req.param(),
+                    query: c.get(ROUTEPACT_QUERY) ?? {},
+                    body: c.get(ROUTEPACT_BODY),
+                    extensions: c.get(ROUTEPACT_EXTENSIONS) ?? {},
+                    sendEvent,
+                    c,
+                    // biome-ignore lint/suspicious/noExplicitAny: framework ctx cast
+                  } as any);
+                },
+                async (error, stream) => {
+                  options?.onStreamError?.(error);
+                  await stream.abort();
+                },
+              ),
           );
         } else {
           registerHttpMethod(

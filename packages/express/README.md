@@ -60,9 +60,11 @@ app.use(toExpressRouter(built));
 app.listen(3000);
 ```
 
-### `toExpressRouter(built)`
+### `toExpressRouter(built, options?)`
 
-Converts a `BuiltRouter` into an Express `Router` that can be mounted with `app.use()`. Throws `"API Router Setup Failed"` if any handler is missing or a duplicate route is detected.
+Converts a `BuiltRouter` into an Express `Router` that can be mounted with `app.use()`. The pact is validated here, so this throws `"API Router Setup Failed"` at boot — before the server accepts traffic — if a handler is missing, a route is duplicated, or the pact itself is malformed. The error lists every problem found, not just the first.
+
+`options` takes `onStreamError`, which is required when the pact has SSE routes. See [SSE handler failures](#error-handling).
 
 ### Handler return value
 
@@ -106,7 +108,12 @@ const built = createRouter(EventPacts).routes({
 
 const app = express();
 app.use(express.json());
-app.use(toExpressRouter(built));
+app.use(
+  toExpressRouter(built, {
+    // Required for SSE routes — see "SSE handler failures" below.
+    onStreamError: (error) => logger.error({ error }, "SSE stream failed"),
+  }),
+);
 app.listen(3000);
 ```
 
@@ -373,6 +380,18 @@ Note this covers request *bodies* only. A `GET` or `DELETE` route with side effe
 **Array query params** — a query string carries no arity, so the pact decides it. Declare `query: z.object({ tags: z.array(z.string()) })` and `?tags=a&tags=b` arrives as `["a", "b"]`, while a lone `?tags=a` still arrives as `["a"]`. Scalar params declared alongside arrays keep their single value.
 
 **Response validation** — the handler's `body` is validated against the schema for the status it returned. A status mapped to `null` (or returned with no body) skips validation. On failure, `next(error)` is called with a `ResponseValidationError` (status 500).
+
+**SSE handler failures** — once the first event is written the headers are on the wire, so a later failure cannot become an error status. Routepact closes the stream and passes the error to `onStreamError` instead of `next()`; handing it to your error handler would only produce an `ERR_HTTP_HEADERS_SENT` that hides the original. This is the only place these errors surface, so wire it to your logger:
+
+```ts
+app.use(
+  toExpressRouter(built, {
+    onStreamError: (error) => logger.error({ error }, "SSE stream failed"),
+  }),
+);
+```
+
+This is required for any router with SSE routes — routepact will not log on your behalf, and silently dropping these errors is how they get lost in production. Pass `() => {}` to discard them deliberately; the router refuses to build otherwise, so you find out at boot rather than at 3am. The client sees the events sent before the failure and then a closed stream — an `EventSource` will reconnect, so a handler that fails deterministically will be retried.
 
 Register an error handler in your Express app to format validation errors:
 
