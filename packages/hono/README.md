@@ -138,6 +138,28 @@ route.handler(async ({ sendEvent, c }) => {
 
 ## Middleware
 
+## Middleware and validation order
+
+The two registration sites run on opposite sides of validation:
+
+```
+router middleware  →  validation  →  route middleware  →  handler
+```
+
+That split is not arbitrary — it follows what each one can see. Router middleware is typed against any route in the pact, so its `body` is `undefined` and its `query` is `{}`; it cannot depend on validated input, so it is safe to run first. Route middleware is typed against its own route's schemas and may require a validated `body`, so it runs after.
+
+The practical consequence: **a guard registered with `createRouter(pact).use(...)` rejects a request before the schema engine runs.** Put authentication there and an anonymous caller never reaches your schemas — they get your 401 rather than a 400 describing a body they were never allowed to send.
+
+```ts
+createRouter(PostPacts)
+  .use(authenticate)   // runs first; rejects before validation
+  .routes({ ... });
+```
+
+Route-level middleware runs after validation, which is the right place for authorization — by then the caller is authenticated, so a validation error reveals nothing they could not already see. If some routes need a guard and others do not, group them into separate routers rather than reaching for route-level auth.
+
+Router middleware also runs for requests that later fail validation, which is usually what you want for logging, metrics and rate limiting.
+
 ### Router-level middleware (`.use()`)
 
 Runs for every route in the router. Can return an object to add typed properties to `extensions` in downstream middleware and handlers.

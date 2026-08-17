@@ -54,10 +54,13 @@ export function toExpressRouter(
   const router = express.Router();
 
   try {
-    for (const { route, method, middlewares, handler } of prepareRoutes(
-      built,
-      options,
-    )) {
+    for (const {
+      route,
+      method,
+      routerMiddlewares,
+      routeMiddlewares,
+      handler,
+    } of prepareRoutes(built, options)) {
       try {
         const validationMiddleware: express.RequestHandler = async (
           req: RoutePactRequest,
@@ -78,7 +81,9 @@ export function toExpressRouter(
           }
         };
 
-        const expressMiddlewares = middlewares.map((middleware) => {
+        const wrap = (
+          middleware: (typeof routeMiddlewares)[number],
+        ): express.RequestHandler => {
           if (middleware.type === "native") {
             return middleware.fn;
           } else {
@@ -113,15 +118,19 @@ export function toExpressRouter(
               }
             };
           }
-        });
+        };
+
+        const beforeValidation = routerMiddlewares.map(wrap);
+        const afterValidation = routeMiddlewares.map(wrap);
 
         if (route.sse) {
           registerHttpMethod(
             router,
             route.path,
             method,
+            ...beforeValidation,
             validationMiddleware,
-            ...expressMiddlewares,
+            ...afterValidation,
             async (req: RoutePactRequest, res, next) => {
               try {
                 res.setHeader("Content-Type", "text/event-stream");
@@ -164,8 +173,9 @@ export function toExpressRouter(
             router,
             route.path,
             method,
+            ...beforeValidation,
             validationMiddleware,
-            ...expressMiddlewares,
+            ...afterValidation,
             async (req: RoutePactRequest, res, next) => {
               try {
                 const handlerResult = await handler({

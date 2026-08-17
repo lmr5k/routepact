@@ -124,6 +124,15 @@ function collectRouteIssues(key: string, route: AnyPactRoute): string[] {
 
 // --- Route preparation ----------------------------------------------------
 
+type PreparedMiddlewares<
+  TFrameworkContext extends object,
+  TNativeMiddleware,
+> = AnyMiddlewareHandler<
+  TFrameworkContext,
+  TNativeMiddleware,
+  Record<string, unknown>
+>[];
+
 export interface PreparedRoute<
   TFrameworkContext extends object,
   TNativeMiddleware,
@@ -131,11 +140,13 @@ export interface PreparedRoute<
   key: string;
   route: AnyPactRoute;
   method: HttpMethod;
-  middlewares: AnyMiddlewareHandler<
-    TFrameworkContext,
-    TNativeMiddleware,
-    Record<string, unknown>
-  >[];
+  /** Registered on the router, run before any validation */
+  routerMiddlewares: PreparedMiddlewares<TFrameworkContext, TNativeMiddleware>;
+  /**
+   * Registered on the route, so typed against its own pact.
+   * Know their pact context and run *after* validation.
+   */
+  routeMiddlewares: PreparedMiddlewares<TFrameworkContext, TNativeMiddleware>;
   // biome-ignore lint/suspicious/noExplicitAny: route type is erased once finalized
   handler: (ctx: any) => unknown;
 }
@@ -194,10 +205,14 @@ export function prepareRoutes<
       key,
       route,
       method,
-      middlewares: [
-        ...built.middlewares,
-        ...rawHandler._middlewares,
-      ] as PreparedRoute<TFrameworkContext, TNativeMiddleware>["middlewares"],
+      routerMiddlewares: built.middlewares as PreparedMiddlewares<
+        TFrameworkContext,
+        TNativeMiddleware
+      >,
+      routeMiddlewares: rawHandler._middlewares as PreparedMiddlewares<
+        TFrameworkContext,
+        TNativeMiddleware
+      >,
       handler: rawHandler._handler,
     });
   }

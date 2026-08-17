@@ -63,10 +63,13 @@ export function toHonoRouter(
   const app = new Hono();
 
   try {
-    for (const { route, method, middlewares, handler } of prepareRoutes(
-      built,
-      options,
-    )) {
+    for (const {
+      route,
+      method,
+      routerMiddlewares,
+      routeMiddlewares,
+      handler,
+    } of prepareRoutes(built, options)) {
       try {
         const validationMiddleware: MiddlewareHandler = async (c, next) => {
           const { query, body } = await resolveInput(route, {
@@ -88,42 +91,45 @@ export function toHonoRouter(
           await next();
         };
 
-        const honoMiddlewares = middlewares.map(
-          (middleware): MiddlewareHandler => {
-            if (middleware.type === "native") {
-              return middleware.fn;
-            } else {
-              return async (c, next) => {
-                const extensions =
-                  (c.get(ROUTEPACT_EXTENSIONS) as Record<string, unknown>) ??
-                  {};
+        const wrap = (
+          middleware: (typeof routeMiddlewares)[number],
+        ): MiddlewareHandler => {
+          if (middleware.type === "native") {
+            return middleware.fn;
+          } else {
+            return async (c, next) => {
+              const extensions =
+                (c.get(ROUTEPACT_EXTENSIONS) as Record<string, unknown>) ?? {};
 
-                const result = await middleware.fn({
-                  extensions,
-                  params: c.req.param(),
-                  query:
-                    (c.get(ROUTEPACT_QUERY) as Record<string, unknown>) ?? {},
-                  body: c.get(ROUTEPACT_BODY),
-                  c,
-                  // biome-ignore lint/suspicious/noExplicitAny: route type is erased in FinalizedRoute
-                } as any);
+              const result = await middleware.fn({
+                extensions,
+                params: c.req.param(),
+                query:
+                  (c.get(ROUTEPACT_QUERY) as Record<string, unknown>) ?? {},
+                body: c.get(ROUTEPACT_BODY),
+                c,
+                // biome-ignore lint/suspicious/noExplicitAny: route type is erased in FinalizedRoute
+              } as any);
 
-                if (result != null) {
-                  c.set(ROUTEPACT_EXTENSIONS, { ...extensions, ...result });
-                }
-                await next();
-              };
-            }
-          },
-        );
+              if (result != null) {
+                c.set(ROUTEPACT_EXTENSIONS, { ...extensions, ...result });
+              }
+              await next();
+            };
+          }
+        };
+
+        const beforeValidation = routerMiddlewares.map(wrap);
+        const afterValidation = routeMiddlewares.map(wrap);
 
         if (route.sse) {
           registerHttpMethod(
             app,
             route.path,
             method,
+            every(...beforeValidation),
             validationMiddleware,
-            every(...honoMiddlewares),
+            every(...afterValidation),
             async (c) =>
               streamSSE(
                 c,
@@ -154,8 +160,9 @@ export function toHonoRouter(
             app,
             route.path,
             method,
+            every(...beforeValidation),
             validationMiddleware,
-            every(...honoMiddlewares),
+            every(...afterValidation),
             async (c) => {
               const handlerResult = await handler({
                 params: c.req.param(),
