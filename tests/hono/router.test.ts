@@ -60,7 +60,24 @@ const SearchUsersPacts = definePact({
   },
 });
 
+const FilterUsersPacts = definePact({
+  filter: {
+    path: "/users/filter",
+    method: "get",
+    query: z.object({ tags: z.array(z.string()), q: z.string() }),
+    response: {
+      200: z.object({ tags: z.array(z.string()), q: z.string() }),
+    },
+  },
+});
+
 // Single pact group with two pacts sharing path+method — used for duplicate detection
+const buildFilterRouter = () =>
+  createRouter(FilterUsersPacts).routes({
+    filter: (route) =>
+      route.handler(({ query }) => ({ status: 200, body: query })),
+  });
+
 const DupPacts = definePact({
   a: {
     path: "/users/:id",
@@ -210,6 +227,55 @@ describe("toHonoRouter - HTTP requests", () => {
     const res = await toHonoRouter(built).request("/users/search?q=alice");
     expect(res.status).toBe(200);
     expect(((await res.json()) as { name: string }).name).toBe("alice");
+  });
+
+  it("makes repeated query keys available as an array", async () => {
+    const res = await toHonoRouter(buildFilterRouter()).request(
+      "/users/filter?tags=a&tags=b&q=alice",
+    );
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ tags: ["a", "b"], q: "alice" });
+  });
+
+  it("keeps a single value as an array when the pact declares one", async () => {
+    const res = await toHonoRouter(buildFilterRouter()).request(
+      "/users/filter?tags=a&q=alice",
+    );
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ tags: ["a"], q: "alice" });
+  });
+
+  it("returns 400 when a query param fails schema validation", async () => {
+    const app = toHonoRouter(buildFilterRouter());
+    app.onError((_err, c) => c.json({ error: "validation error" }, 400));
+
+    const res = await app.request("/users/filter?tags=a");
+    expect(res.status).toBe(400);
+  });
+
+  // The arity a pact expects is learned from the first request that needs the
+  // correction and reused afterwards, so mixed shapes must stay independent.
+  it("keeps query arity correct across repeated requests", async () => {
+    const app = toHonoRouter(buildFilterRouter());
+    app.onError((_err, c) => c.json({ error: "validation error" }, 400));
+
+    const responses = [];
+    for (const url of [
+      "/users/filter?tags=a&q=x",
+      "/users/filter?tags=a&tags=b&q=x",
+      "/users/filter?q=x",
+      "/users/filter?tags=c&q=x",
+    ]) {
+      const res = await app.request(url);
+      responses.push([res.status, await res.json()]);
+    }
+
+    expect(responses).toEqual([
+      [200, { tags: ["a"], q: "x" }],
+      [200, { tags: ["a", "b"], q: "x" }],
+      [400, { error: "validation error" }],
+      [200, { tags: ["c"], q: "x" }],
+    ]);
   });
 
   it("returns 204 when handler returns status 204 with no body", async () => {

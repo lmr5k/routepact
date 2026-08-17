@@ -13,9 +13,17 @@ export function buildEndpointUrl<TRoute extends AnyPactRoute>(
     throw new Error(`Missing required path parameter: ${key}`);
   });
 
+  // Array values are sent as a repeated key (`?tags=a&tags=b`) rather than
+  // stringified into a single comma-joined value.
   const queryEntries = Object.entries(options?.query ?? {})
     .filter(([, value]) => value !== undefined)
-    .map(([key, value]) => [key, String(value)]);
+    .flatMap(([key, value]): [string, string][] =>
+      Array.isArray(value)
+        ? value
+            .filter((item) => item !== undefined)
+            .map((item) => [key, String(item)])
+        : [[key, String(value)]],
+    );
 
   const queryString = new URLSearchParams(queryEntries).toString();
 

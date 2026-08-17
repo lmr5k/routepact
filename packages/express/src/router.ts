@@ -3,6 +3,7 @@ import {
   exhaustiveGuard,
   type HttpMethod,
   isFinalizedRoute,
+  validateQuery,
   validateRequest,
   validateResponse,
 } from "@routepact/core";
@@ -81,7 +82,7 @@ export function toExpressRouter(
         ) => {
           try {
             const query = route.query
-              ? await validateRequest(route.query, req.query)
+              ? await validateQuery(route.query, req.query)
               : req.query;
 
             const body = route.request

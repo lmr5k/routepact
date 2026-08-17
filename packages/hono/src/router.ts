@@ -3,10 +3,11 @@ import {
   exhaustiveGuard,
   type HttpMethod,
   isFinalizedRoute,
+  validateQuery,
   validateRequest,
   validateResponse,
 } from "@routepact/core";
-import { Hono, type MiddlewareHandler } from "hono";
+import { Hono, type HonoRequest, type MiddlewareHandler } from "hono";
 import { every } from "hono/combine";
 import { streamSSE } from "hono/streaming";
 import type { ContentfulStatusCode, StatusCode } from "hono/utils/http-status";
@@ -15,6 +16,22 @@ import type { HonoFrameworkContext } from "./types.js";
 const ROUTEPACT_QUERY = "routepact_query";
 const ROUTEPACT_BODY = "routepact_body";
 const ROUTEPACT_EXTENSIONS = "routepact_extensions";
+
+/**
+ * `queries()` keeps every value of a repeated key, which `query()` drops, but it
+ * also arrays every scalar param — a shape most pacts reject. Collapsing lone
+ * values matches what Express' parser produces, so the common contract
+ * validates in a single pass; validateQuery re-wraps the keys declared as
+ * arrays, so `?tags=a` still reaches the handler as `["a"]`.
+ */
+function collapseSingleValues(req: HonoRequest): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(req.queries()).map(([key, values]) => [
+      key,
+      values.length === 1 ? values[0] : values,
+    ]),
+  );
+}
 
 function registerHttpMethod(
   app: Hono,
@@ -82,10 +99,9 @@ export function toHonoRouter(
 
       try {
         const validationMiddleware: MiddlewareHandler = async (c, next) => {
-          const rawQuery = c.req.query();
           const query = route.query
-            ? await validateRequest(route.query, rawQuery)
-            : rawQuery;
+            ? await validateQuery(route.query, collapseSingleValues(c.req))
+            : c.req.query();
 
           const rawBody = route.request
             ? await c.req.json().catch(() => undefined)

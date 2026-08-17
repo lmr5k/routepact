@@ -67,6 +67,25 @@ describe("createRequest", () => {
     expect(result).toEqual({ status: 200, body: { id: "1", name: "Alice" } });
   });
 
+  it("sends an array query param as a repeated key", async () => {
+    const SearchPacts = definePact({
+      search: {
+        path: "/users",
+        method: "get",
+        query: z.object({ tags: z.array(z.string()) }),
+        response: { 200: userSchema },
+      },
+    });
+    const mockFetch = makeFetch({ id: "1", name: "Alice" });
+
+    await createClient("https://api.test").request(SearchPacts.search, {
+      query: { tags: ["a", "b"] },
+    });
+
+    const sent = mockFetch.mock.calls[0][0] as Request;
+    expect(sent.url).toBe("https://api.test/users?tags=a&tags=b");
+  });
+
   it("throws ClientValidationError when the body fails the status schema", async () => {
     makeFetch({ id: 999, name: "Alice" });
     const client = createClient("https://api.test");

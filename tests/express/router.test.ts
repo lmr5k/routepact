@@ -52,6 +52,23 @@ const SearchUsersPacts = definePact({
   },
 });
 
+const FilterUsersPacts = definePact({
+  filter: {
+    path: "/users/filter",
+    method: "get",
+    query: z.object({ tags: z.array(z.string()), q: z.string() }),
+    response: {
+      200: z.object({ tags: z.array(z.string()), q: z.string() }),
+    },
+  },
+});
+
+const buildFilterRouter = () =>
+  createRouter(FilterUsersPacts).routes({
+    filter: (route) =>
+      route.handler(({ query }) => ({ status: 200, body: query })),
+  });
+
 // Single pact group with two pacts sharing path+method — used for duplicate detection
 const DupPacts = definePact({
   a: {
@@ -244,6 +261,29 @@ describe("toExpressRouter - HTTP requests", () => {
     );
     expect(res.status).toBe(200);
     expect(res.body.name).toBe("alice");
+  });
+
+  it("makes repeated query keys available as an array", async () => {
+    const res = await supertest(
+      makeApp(toExpressRouter(buildFilterRouter())),
+    ).get("/users/filter?tags=a&tags=b&q=alice");
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ tags: ["a", "b"], q: "alice" });
+  });
+
+  it("keeps a single value as an array when the pact declares one", async () => {
+    const res = await supertest(
+      makeApp(toExpressRouter(buildFilterRouter())),
+    ).get("/users/filter?tags=a&q=alice");
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ tags: ["a"], q: "alice" });
+  });
+
+  it("returns 400 when a query param fails schema validation", async () => {
+    const res = await supertest(
+      makeApp(toExpressRouter(buildFilterRouter()), true),
+    ).get("/users/filter?tags=a");
+    expect(res.status).toBe(400);
   });
 
   it("returns 204 when handler returns status 204 with no body", async () => {
