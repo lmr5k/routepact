@@ -1,6 +1,6 @@
 {
   "name": "@routepact/hono",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Hono adapter for type-safe route pacts - endpoint builders, request/response validation middleware, and router setup",
   "type": "module",
   "repository": "gitlab:mr5k/routepact",
@@ -25,7 +25,7 @@
     "node": ">=18"
   },
   "dependencies": {
-    "@routepact/core": "^0.3.0"
+    "@routepact/core": "^0.4.0"
   },
   "publishConfig": {
     "access": "public"
