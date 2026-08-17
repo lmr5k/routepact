@@ -3,6 +3,7 @@ import {
   exhaustiveGuard,
   type HttpMethod,
   prepareRoutes,
+  RequestValidationError,
   resolveInput,
   resolveResponse,
   validateResponse,
@@ -17,13 +18,6 @@ const ROUTEPACT_QUERY = "routepact_query";
 const ROUTEPACT_BODY = "routepact_body";
 const ROUTEPACT_EXTENSIONS = "routepact_extensions";
 
-/**
- * `queries()` keeps every value of a repeated key, which `query()` drops, but it
- * also arrays every scalar param — a shape most pacts reject. Collapsing lone
- * values matches what Express' parser produces, so the common contract
- * validates in a single pass; validateQuery re-wraps the keys declared as
- * arrays, so `?tags=a` still reaches the handler as `["a"]`.
- */
 function collapseSingleValues(req: HonoRequest): Record<string, unknown> {
   return Object.fromEntries(
     Object.entries(req.queries()).map(([key, values]) => [
@@ -74,9 +68,16 @@ export function toHonoRouter(
         const validationMiddleware: MiddlewareHandler = async (c, next) => {
           const { query, body } = await resolveInput(route, {
             query: collapseSingleValues(c.req),
-            body: route.request
-              ? await c.req.json().catch(() => undefined)
-              : undefined,
+            contentType: c.req.header("content-type"),
+            readBody: async () => {
+              try {
+                return await c.req.json();
+              } catch {
+                throw new RequestValidationError([
+                  { message: "Request body is not valid JSON" },
+                ]);
+              }
+            },
           });
 
           c.set(ROUTEPACT_QUERY, query);

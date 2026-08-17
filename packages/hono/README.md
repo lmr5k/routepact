@@ -348,6 +348,12 @@ Request and response validation is applied automatically when a pact has the cor
 
 **Request validation** — if the pact has a `request` schema (for `POST`/`PATCH`/`PUT`) or a `query` schema, the incoming data is validated before the handler runs. On failure, a `RequestValidationError` (status 400) is thrown.
 
+**JSON request bodies** — a route that declares a `request` schema only accepts `application/json` (including `charset` parameters and `+json` suffixes such as `application/vnd.api+json`). Anything else throws an `UnsupportedMediaTypeError` (status 415) before the body is read.
+
+This is a security boundary, not a formatting preference. `text/plain`, `application/x-www-form-urlencoded` and `multipart/form-data` are CORS-safelisted: a browser sends them cross-origin without a preflight. Accepting a JSON payload under one of those content types would let any origin drive a state-changing request against a cookie-authenticated API. Requiring `application/json` — which is not safelisted — puts every cross-origin write behind a preflight your CORS config controls.
+
+Note this covers request *bodies* only. A `GET` or `DELETE` route with side effects needs no body and is still reachable cross-origin, so cookie-authenticated APIs should also set `SameSite` cookies or use a CSRF token.
+
 **Array query params** — a query string carries no arity, so the pact decides it. Declare `query: z.object({ tags: z.array(z.string()) })` and `?tags=a&tags=b` arrives as `["a", "b"]`, while a lone `?tags=a` still arrives as `["a"]`. Scalar params declared alongside arrays keep their single value.
 
 **Response validation** — the handler's `body` is validated against the schema for the status it returned. A status mapped to `null` (or returned with no body) skips validation. On failure, a `ResponseValidationError` (status 500) is thrown.
@@ -392,6 +398,7 @@ app.onError((error, c) => {
 | `defineMiddleware<TAdds, TRequirements>(fn)` | Creates a reusable typed middleware with Hono framework context; `TRequirements` is a config object with optional `extensions`, `params`, `query`, and `body` fields |
 | `ValidationError`         | Base class — has `status` and `cause: StandardSchemaV1.Issue[]`           |
 | `RequestValidationError`  | Thrown on invalid request body or query (400)                             |
+| `UnsupportedMediaTypeError` | Thrown when a declared request body is not sent as JSON (415)           |
 | `ResponseValidationError` | Thrown on invalid response body (500)                                     |
 | `HonoFrameworkContext`    | `{ c: Context }` — the Hono context passed to all middleware and handlers |
 | `HonoHandlerContext<TRoute, TExtensions>` | Handler context type for a given pact route and middleware extensions — use to type controller methods |

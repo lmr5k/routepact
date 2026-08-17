@@ -64,7 +64,8 @@ export function toExpressRouter(
           try {
             const { query, body } = await resolveInput(route, {
               query: req.query as Record<string, unknown>,
-              body: req.body,
+              contentType: req.headers["content-type"],
+              readBody: () => req.body,
             });
 
             req._routepact = { ...req._routepact, query, body };

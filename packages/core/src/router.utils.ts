@@ -13,7 +13,10 @@ import {
   HTTP_METHODS,
   type HttpMethod,
 } from "./types.js";
-import { ResponseContractError } from "./validation-errors.js";
+import {
+  ResponseContractError,
+  UnsupportedMediaTypeError,
+} from "./validation-errors.js";
 
 // --- Pact validation ------------------------------------------------------
 
@@ -214,14 +217,34 @@ export interface ResolvedInput {
   body: unknown;
 }
 
+export interface RawInput {
+  query: Record<string, unknown>;
+  contentType?: string | null;
+  readBody: () => unknown | Promise<unknown>;
+}
+
+export function isJsonContentType(
+  contentType: string | null | undefined,
+): boolean {
+  if (!contentType) {
+    return false;
+  }
+  const type = contentType.split(";")[0].trim().toLowerCase();
+  return type === "application/json" || type.endsWith("+json");
+}
+
 export async function resolveInput(
   route: AnyPactRoute,
-  raw: { query: Record<string, unknown>; body: unknown },
+  raw: RawInput,
 ): Promise<ResolvedInput> {
+  if (route.request && !isJsonContentType(raw.contentType)) {
+    throw new UnsupportedMediaTypeError(raw.contentType);
+  }
+
   return {
     query: route.query ? await validateQuery(route.query, raw.query) : {},
     body: route.request
-      ? await validateRequest(route.request, raw.body)
+      ? await validateRequest(route.request, await raw.readBody())
       : undefined,
   };
 }
