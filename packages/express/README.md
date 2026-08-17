@@ -399,20 +399,28 @@ Register an error handler in your Express app to format validation errors:
 import { RequestValidationError, ResponseValidationError, ValidationError } from "@routepact/express";
 
 app.use((error, req, res, next) => {
+  // Express requires this: once a response has started, an error handler cannot
+  // set a status, and trying throws ERR_HTTP_HEADERS_SENT over the original.
+  if (res.headersSent) {
+    return next(error);
+  }
   if (error instanceof RequestValidationError) {
-    return res.status(400).json({ message: "Invalid request", errors: err.cause });
+    return res.status(400).json({ message: "Invalid request" });
   }
   if (error instanceof ResponseValidationError) {
-    console.error("Response validation failed:", err.cause);
+    console.error("Response validation failed:", error.cause);
     return res.status(500).json({ message: "Internal server error" });
   }
-  // Or catch any validation error:
+  // Or catch any validation error — `status` carries the right code, including
+  // 415 for a body that was not sent as JSON.
   if (error instanceof ValidationError) {
-    return res.status(err.status).json({ message: err.message });
+    return res.status(error.status).json({ message: error.message });
   }
   next(error);
 });
 ```
+
+`ValidationError.cause` holds the underlying [Standard Schema](https://standardschema.dev/) issues.
 
 ---
 

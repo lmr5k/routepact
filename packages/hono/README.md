@@ -379,24 +379,30 @@ Register an error handler on the Hono app to format validation errors:
 
 ```ts
 import { RequestValidationError, ResponseValidationError, ValidationError } from "@routepact/hono";
+import type { ContentfulStatusCode } from "hono/utils/http-status";
 
 const app = toHonoRouter(built);
 
 app.onError((error, c) => {
   if (error instanceof RequestValidationError) {
-    return c.json({ message: "Invalid request", errors: err.cause }, 400);
+    return c.json({ message: "Invalid request" }, 400);
   }
   if (error instanceof ResponseValidationError) {
-    console.error("Response validation failed:", err.cause);
+    console.error("Response validation failed:", error.cause);
     return c.json({ message: "Internal server error" }, 500);
   }
-  // Or catch any validation error:
+  // Or catch any validation error — `status` carries the right code, including
+  // 415 for a body that was not sent as JSON.
   if (error instanceof ValidationError) {
-    return c.json({ message: err.message }, err.status as any);
+    return c.json({ message: error.message }, error.status as ContentfulStatusCode);
   }
   return c.json({ message: "Internal server error" }, 500);
 });
 ```
+
+`ValidationError.cause` holds the underlying [Standard Schema](https://standardschema.dev/) issues.
+
+This handler does not see failures inside an SSE stream — by the time one happens the response has already started. Those go to [`onStreamError`](#server-sent-events-sse).
 
 ---
 
