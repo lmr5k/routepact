@@ -139,7 +139,7 @@ route.handler(async ({ sendEvent, req }) => {
 
 | Property     | Type                         | Description                                                                        |
 | ------------ | ---------------------------- | ---------------------------------------------------------------------------------- |
-| `params`     | inferred from path string    | Path parameters (e.g. `{ id: string }` for `/posts/:id`). `{}` if no params.      |
+| `params`     | inferred from path string    | Path parameters as matched by the router, percent-decoded (e.g. `{ id: string }` for `/posts/:id`). `{}` if no params. |
 | `query`      | inferred from `query` schema | Validated query parameters. `{}` if the pact has no `query` schema — undeclared params are not passed through. |
 | `body`       | inferred from `request` schema | Parsed and validated request body. `undefined` if the pact has no `request` schema. |
 | `extensions` | merged middleware returns    | Typed object with all additions returned by upstream middleware. `{}` if none.     |

@@ -64,6 +64,14 @@ const removed = await client.request(PostPacts.delete, { params: { id: "abc" } }
 // removed: { status: 204; body: undefined }
 ```
 
+## Path parameters
+
+Each path parameter is percent-encoded into exactly one segment, so a value containing a separator is transmitted intact rather than changing the shape of the path — `{ id: "a/b" }` against `/posts/:id` produces `/posts/a%2Fb`.
+
+Three values cannot address a segment and are rejected with an error rather than sent: `"."`, `".."`, and `""`. The URL parser resolves them away before the request leaves, so `{ id: ".." }` against `/users/:id/profile` would have requested `/profile` — a different endpoint, with your credentials attached. Encoding cannot avoid this: the URL parser reads `%2e` as `.`, so an escaped `%2e%2e` collapses just like `..`.
+
+This matters when parameters come from user input — a route parameter read off the current page, a search field, a pasted identifier. If a value may legitimately be any of those three, it cannot be a path parameter; put it in the query string instead.
+
 ## Query parameters
 
 Query parameters are typed from the pact's `query` schema. If the schema has required fields, TypeScript will require `query` at the call site:

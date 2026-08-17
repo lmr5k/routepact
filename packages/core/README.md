@@ -156,13 +156,13 @@ await request(PostPacts.list, { query: { sort: "createdAt" } });
 
 ## Undeclared request data
 
-The pact is the contract: anything it does not declare is not handed to your middleware and handlers.
+A pact describes the request body and the query string. Neither is handed to your middleware or handlers unless the pact declares it.
 
 - A route with no `query` schema gets `ctx.query === {}`, even if the client sent query parameters.
 - A route with a `query` schema gets only the keys that schema declares — extras are stripped by validation.
 - A route with no `request` schema gets `ctx.body === undefined`, even if the client sent a payload.
 
-This keeps unvalidated, client-controlled input from reaching your code by accident. When you deliberately need the raw request, the framework object is still on the context — `ctx.req` for Express, `ctx.c` for Hono.
+So a body or query the pact never declared cannot reach your code by accident. Path parameters work differently — they come from the path string rather than a schema, so `ctx.params` holds the router's match, percent-decoded and typed `string`. When you deliberately need the raw request, the framework object is still on the context — `ctx.req` for Express, `ctx.c` for Hono.
 
 ## Validation errors
 
