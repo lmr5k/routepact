@@ -2,6 +2,7 @@ export * from "./builder.js";
 export * from "./client.utils.js";
 export * from "./core.utils.js";
 export * from "./guards.js";
+export * from "./router.utils.js";
 export * from "./server.utils.js";
 export * from "./standard-schema.js";
 export * from "./type.utils.js";

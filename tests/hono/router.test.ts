@@ -1025,19 +1025,66 @@ describe("toHonoRouter - multi-status responses", () => {
     expect(res.status).toBe(500);
   });
 
-  it("passes the body through unvalidated when the status has no schema", async () => {
+  it("refuses to send a body for a status the pact does not declare", async () => {
     const built = createRouter(GetUserPacts).routes({
       getById: (route) =>
         // GetUserPacts only defines a 200 schema; 503 has none
         route.handler(() => ({
           status: 503 as never,
-          body: { anything: true } as never,
+          body: { secret: "must not leak" } as never,
         })),
     });
 
-    const res = await toHonoRouter(built).request("/users/1");
-    expect(res.status).toBe(503);
-    expect(await res.json()).toEqual({ anything: true });
+    const app = toHonoRouter(built);
+    app.onError((err, c) =>
+      c.json(
+        { error: err.message },
+        ((err as Error & { status?: number }).status ?? 500) as never,
+      ),
+    );
+
+    const res = await app.request("/users/1");
+    expect(res.status).toBe(500);
+    expect(await res.text()).not.toContain("must not leak");
+  });
+
+  it("rejects a malformed handler result instead of serializing it", async () => {
+    const built = createRouter(GetUserPacts).routes({
+      getById: (route) =>
+        route.handler(() => ({ statusCode: 200, data: "oops" }) as never),
+    });
+
+    const app = toHonoRouter(built);
+    app.onError((err, c) =>
+      c.json(
+        { error: err.message },
+        ((err as Error & { status?: number }).status ?? 500) as never,
+      ),
+    );
+
+    const res = await app.request("/users/1");
+    expect(res.status).toBe(500);
+  });
+
+  it("sends no body for a bodiless status even if the handler returns one", async () => {
+    const NoContentPacts = definePact({
+      remove: {
+        path: "/users/:id",
+        method: "delete",
+        response: { 204: null },
+      },
+    });
+
+    const built = createRouter(NoContentPacts).routes({
+      remove: (route) =>
+        route.handler(() => ({ status: 204, body: { leak: true } }) as never),
+    });
+
+    const res = await toHonoRouter(built).request("/users/1", {
+      method: "DELETE",
+    });
+    expect(res.status).toBe(204);
+    expect(await res.text()).toBe("");
   });
 
   it("sends an empty body for a status declared as null", async () => {

@@ -29,3 +29,10 @@ export class ResponseValidationError extends ValidationError {
     this.name = "ResponseValidationError";
   }
 }
+
+export class ResponseContractError extends ValidationError {
+  constructor(message: string) {
+    super(message, 500, [{ message }]);
+    this.name = "ResponseContractError";
+  }
+}

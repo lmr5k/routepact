@@ -888,6 +888,49 @@ describe("toExpressRouter - duplicate route detection", () => {
 // ---------------------------------------------------------------------------
 
 describe("toExpressRouter - response validation", () => {
+  it("refuses to send a body for a status the pact does not declare", async () => {
+    const built = createRouter(GetUserPacts).routes({
+      getById: (route) =>
+        // GetUserPacts only defines a 200 schema; 503 has none
+        route.handler(() => ({
+          status: 503 as never,
+          body: { secret: "must not leak" } as never,
+        })),
+    });
+
+    const res = await supertest(makeApp(toExpressRouter(built), true)).get(
+      "/users/1",
+    );
+    expect(res.status).toBe(500);
+    expect(res.text).not.toContain("must not leak");
+  });
+
+  it("rejects a malformed handler result instead of serializing it", async () => {
+    const built = createRouter(GetUserPacts).routes({
+      getById: (route) =>
+        route.handler(() => ({ statusCode: 200, data: "oops" }) as never),
+    });
+
+    const res = await supertest(makeApp(toExpressRouter(built), true)).get(
+      "/users/1",
+    );
+    expect(res.status).toBe(500);
+  });
+
+  it("sends no body for a bodiless status even if the handler returns one", async () => {
+    const built = createRouter(CreateUserPacts).routes({
+      create: (route) =>
+        route.handler(() => ({ status: 204, body: { leak: true } }) as never),
+    });
+
+    const res = await supertest(makeApp(toExpressRouter(built)))
+      .post("/users")
+      .send({ name: "test" });
+
+    expect(res.status).toBe(204);
+    expect(res.text).toBeFalsy();
+  });
+
   it("responds 500 when response body fails schema validation", async () => {
     const built = createRouter(GetUserPacts).routes({
       getById: (route) =>

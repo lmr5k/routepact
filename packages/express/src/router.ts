@@ -2,9 +2,9 @@ import {
   type BuiltRouter,
   exhaustiveGuard,
   type HttpMethod,
-  isFinalizedRoute,
-  validateQuery,
-  validateRequest,
+  prepareRoutes,
+  resolveInput,
+  resolveResponse,
   validateResponse,
 } from "@routepact/core";
 import express, { type RequestHandler, type Router } from "express";
@@ -37,43 +37,24 @@ function registerHttpMethod(
   }
 }
 
+function scalarParams(req: RoutePactRequest): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(req.params).filter(
+      (entry): entry is [string, string] => !Array.isArray(entry[1]),
+    ),
+  );
+}
+
 export function toExpressRouter(
   // biome-ignore lint/suspicious/noExplicitAny: extensions are not known here
   built: BuiltRouter<ExpressFrameworkContext, RequestHandler, any>,
 ): express.Router {
   const router = express.Router();
-  const registeredRoutes = new Set<string>();
 
   try {
-    for (const [key, route] of Object.entries(built.pact)) {
-      const rawHandler = built.handlers[key];
-      if (!rawHandler) {
-        throw new Error(`Missing handler for route "${key}"`);
-      }
-
-      const method = route.method.toLowerCase() as HttpMethod;
-      const routeKey = `${route.path}:${method}`;
-
-      if (registeredRoutes.has(routeKey)) {
-        throw new Error(
-          `Duplicate route detected: [${method.toUpperCase()}] ${route.path}. ` +
-            `Each endpoint must have a unique combination of path and HTTP method.`,
-        );
-      }
-      registeredRoutes.add(routeKey);
-
-      if (!isFinalizedRoute(rawHandler)) {
-        throw new Error(
-          `Handler for route "${key}" is not a finalized route. Use RouteBuilder.handler() to finalize it.`,
-        );
-      }
-
-      const routeMiddlewares = [
-        ...built.middlewares,
-        ...rawHandler._middlewares,
-      ];
-      const handlerFn = rawHandler._handler;
-
+    for (const { route, method, middlewares, handler } of prepareRoutes(
+      built,
+    )) {
       try {
         const validationMiddleware: express.RequestHandler = async (
           req: RoutePactRequest,
@@ -81,13 +62,10 @@ export function toExpressRouter(
           next,
         ) => {
           try {
-            const query = route.query
-              ? await validateQuery(route.query, req.query)
-              : {};
-
-            const body = route.request
-              ? await validateRequest(route.request, req.body)
-              : undefined;
+            const { query, body } = await resolveInput(route, {
+              query: req.query as Record<string, unknown>,
+              body: req.body,
+            });
 
             req._routepact = { ...req._routepact, query, body };
             next();
@@ -96,7 +74,7 @@ export function toExpressRouter(
           }
         };
 
-        const expressMiddlewares = routeMiddlewares.map((middleware) => {
+        const expressMiddlewares = middlewares.map((middleware) => {
           if (middleware.type === "native") {
             return middleware.fn;
           } else {
@@ -107,21 +85,12 @@ export function toExpressRouter(
             ) => {
               try {
                 const extensions = req._routepact?.extensions ?? {};
-                const params = Object.fromEntries(
-                  Object.entries(req.params).filter(
-                    (entry): entry is [string, string] =>
-                      !Array.isArray(entry[1]),
-                  ),
-                );
-
-                const query = req._routepact?.query ?? {};
-                const body = req._routepact?.body;
 
                 const result = await middleware.fn({
                   extensions,
-                  params,
-                  query,
-                  body,
+                  params: scalarParams(req),
+                  query: req._routepact?.query ?? {},
+                  body: req._routepact?.body,
                   req,
                   res,
                   next,
@@ -156,26 +125,16 @@ export function toExpressRouter(
                 res.setHeader("Connection", "keep-alive");
                 res.flushHeaders();
 
-                const params = Object.fromEntries(
-                  Object.entries(req.params).filter(
-                    (entry): entry is [string, string] =>
-                      !Array.isArray(entry[1]),
-                  ),
-                );
-                const query = req._routepact?.query ?? {};
-                const body = req._routepact?.body;
-                const extensions = req._routepact?.extensions ?? {};
-
                 const sendEvent = async (data: unknown) => {
                   const value = await validateResponse(route.events, data);
                   res.write(`data: ${JSON.stringify(value)}\n\n`);
                 };
 
-                await handlerFn({
-                  params,
-                  query,
-                  body,
-                  extensions,
+                await handler({
+                  params: scalarParams(req),
+                  query: req._routepact?.query ?? {},
+                  body: req._routepact?.body,
+                  extensions: req._routepact?.extensions ?? {},
                   sendEvent,
                   req,
                   res,
@@ -198,52 +157,28 @@ export function toExpressRouter(
             ...expressMiddlewares,
             async (req: RoutePactRequest, res, next) => {
               try {
-                const params = Object.fromEntries(
-                  Object.entries(req.params).filter(
-                    (entry): entry is [string, string] =>
-                      !Array.isArray(entry[1]),
-                  ),
-                );
-
-                const query = req._routepact?.query ?? {};
-                const body = req._routepact?.body;
-
-                const extensions = req._routepact?.extensions ?? {};
-
-                const handlerResult = await handlerFn({
-                  params,
-                  query,
-                  body,
-                  extensions,
+                const handlerResult = await handler({
+                  params: scalarParams(req),
+                  query: req._routepact?.query ?? {},
+                  body: req._routepact?.body,
+                  extensions: req._routepact?.extensions ?? {},
                   req,
                   res,
                   next,
                   // biome-ignore lint/suspicious/noExplicitAny: framework ctx cast
                 } as any);
 
-                if (handlerResult === undefined) {
-                  res.status(204).send();
-                  return;
-                }
+                const outcome = await resolveResponse(route, handlerResult);
 
-                const { status, body: responseBody } = handlerResult as {
-                  status: number;
-                  body: unknown;
-                };
-
-                if (responseBody !== undefined && route.response) {
-                  const schema = route.response[status];
-                  if (schema) {
-                    const value = await validateResponse(schema, responseBody);
-                    res.status(status).json(value);
+                switch (outcome.kind) {
+                  case "json":
+                    res.status(outcome.status).json(outcome.body);
                     return;
-                  }
-                }
-
-                if (responseBody !== undefined) {
-                  res.status(status).json(responseBody);
-                } else {
-                  res.status(status).send();
+                  case "empty":
+                    res.status(outcome.status).send();
+                    return;
+                  default:
+                    exhaustiveGuard(outcome);
                 }
               } catch (error) {
                 next(error);
