@@ -60,9 +60,11 @@ app.use(toExpressRouter(built));
 app.listen(3000);
 ```
 
-### `toExpressRouter(built)`
+### `toExpressRouter(built, options?)`
 
-Converts a `BuiltRouter` into an Express `Router` that can be mounted with `app.use()`. Throws `"API Router Setup Failed"` if any handler is missing or a duplicate route is detected.
+Converts a `BuiltRouter` into an Express `Router` that can be mounted with `app.use()`. The pact is validated here, so this throws `"API Router Setup Failed"` at boot — before the server accepts traffic — if a handler is missing, a route is duplicated, or the pact itself is malformed. The error lists every problem found, not just the first.
+
+`options` takes `onStreamError`, which is required when the pact has SSE routes. See [SSE handler failures](#error-handling).
 
 ### Handler return value
 
@@ -106,7 +108,12 @@ const built = createRouter(EventPacts).routes({
 
 const app = express();
 app.use(express.json());
-app.use(toExpressRouter(built));
+app.use(
+  toExpressRouter(built, {
+    // Required for SSE routes — see "SSE handler failures" below.
+    onStreamError: (error) => logger.error({ error }, "SSE stream failed"),
+  }),
+);
 app.listen(3000);
 ```
 
@@ -132,7 +139,7 @@ route.handler(async ({ sendEvent, req }) => {
 
 | Property     | Type                         | Description                                                                        |
 | ------------ | ---------------------------- | ---------------------------------------------------------------------------------- |
-| `params`     | inferred from path string    | Path parameters (e.g. `{ id: string }` for `/posts/:id`). `{}` if no params.      |
+| `params`     | inferred from path string    | Path parameters as matched by the router, percent-decoded (e.g. `{ id: string }` for `/posts/:id`). `{}` if no params. |
 | `query`      | inferred from `query` schema | Validated query parameters. `{}` if the pact has no `query` schema — undeclared params are not passed through. |
 | `body`       | inferred from `request` schema | Parsed and validated request body. `undefined` if the pact has no `request` schema. |
 | `extensions` | merged middleware returns    | Typed object with all additions returned by upstream middleware. `{}` if none.     |
@@ -143,6 +150,28 @@ route.handler(async ({ sendEvent, req }) => {
 ---
 
 ## Middleware
+
+## Middleware and validation order
+
+The two registration sites run on opposite sides of validation:
+
+```
+router middleware  →  validation  →  route middleware  →  handler
+```
+
+That split is not arbitrary — it follows what each one can see. Router middleware is typed against any route in the pact, so its `body` is `undefined` and its `query` is `{}`; it cannot depend on validated input, so it is safe to run first. Route middleware is typed against its own route's schemas and may require a validated `body`, so it runs after.
+
+The practical consequence: **a guard registered with `createRouter(pact).use(...)` rejects a request before the schema engine runs.** Put authentication there and an anonymous caller never reaches your schemas — they get your 401 rather than a 400 describing a body they were never allowed to send.
+
+```ts
+createRouter(PostPacts)
+  .use(authenticate)   // runs first; rejects before validation
+  .routes({ ... });
+```
+
+Route-level middleware runs after validation, which is the right place for authorization — by then the caller is authenticated, so a validation error reveals nothing they could not already see. If some routes need a guard and others do not, group them into separate routers rather than reaching for route-level auth.
+
+Router middleware also runs for requests that later fail validation, which is usually what you want for logging, metrics and rate limiting.
 
 ### Router-level middleware (`.use()`)
 
@@ -364,9 +393,27 @@ Request and response validation is applied automatically when a pact has the cor
 
 **Request validation** — if the pact has a `request` schema (for `POST`/`PATCH`/`PUT`) or a `query` schema, the incoming data is validated before the handler runs. On failure, `next(error)` is called with a `RequestValidationError` (status 400).
 
+**JSON request bodies** — a route that declares a `request` schema only accepts `application/json` (including `charset` parameters and `+json` suffixes such as `application/vnd.api+json`). Anything else is rejected with an `UnsupportedMediaTypeError` (status 415) before the body is read.
+
+This is a security boundary, not a formatting preference. `text/plain`, `application/x-www-form-urlencoded` and `multipart/form-data` are CORS-safelisted: a browser sends them cross-origin without a preflight. Accepting a JSON payload under one of those content types would let any origin drive a state-changing request against a cookie-authenticated API. Requiring `application/json` — which is not safelisted — puts every cross-origin write behind a preflight your CORS config controls.
+
+Note this covers request *bodies* only. A `GET` or `DELETE` route with side effects needs no body and is still reachable cross-origin, so cookie-authenticated APIs should also set `SameSite` cookies or use a CSRF token.
+
 **Array query params** — a query string carries no arity, so the pact decides it. Declare `query: z.object({ tags: z.array(z.string()) })` and `?tags=a&tags=b` arrives as `["a", "b"]`, while a lone `?tags=a` still arrives as `["a"]`. Scalar params declared alongside arrays keep their single value.
 
 **Response validation** — the handler's `body` is validated against the schema for the status it returned. A status mapped to `null` (or returned with no body) skips validation. On failure, `next(error)` is called with a `ResponseValidationError` (status 500).
+
+**SSE handler failures** — once the first event is written the headers are on the wire, so a later failure cannot become an error status. Routepact closes the stream and passes the error to `onStreamError` instead of `next()`; handing it to your error handler would only produce an `ERR_HTTP_HEADERS_SENT` that hides the original. This is the only place these errors surface, so wire it to your logger:
+
+```ts
+app.use(
+  toExpressRouter(built, {
+    onStreamError: (error) => logger.error({ error }, "SSE stream failed"),
+  }),
+);
+```
+
+This is required for any router with SSE routes — routepact will not log on your behalf, and silently dropping these errors is how they get lost in production. Pass `() => {}` to discard them deliberately; the router refuses to build otherwise, so you find out at boot rather than at 3am. The client sees the events sent before the failure and then a closed stream — an `EventSource` will reconnect, so a handler that fails deterministically will be retried.
 
 Register an error handler in your Express app to format validation errors:
 
@@ -374,20 +421,28 @@ Register an error handler in your Express app to format validation errors:
 import { RequestValidationError, ResponseValidationError, ValidationError } from "@routepact/express";
 
 app.use((error, req, res, next) => {
+  // Express requires this: once a response has started, an error handler cannot
+  // set a status, and trying throws ERR_HTTP_HEADERS_SENT over the original.
+  if (res.headersSent) {
+    return next(error);
+  }
   if (error instanceof RequestValidationError) {
-    return res.status(400).json({ message: "Invalid request", errors: err.cause });
+    return res.status(400).json({ message: "Invalid request" });
   }
   if (error instanceof ResponseValidationError) {
-    console.error("Response validation failed:", err.cause);
+    console.error("Response validation failed:", error.cause);
     return res.status(500).json({ message: "Internal server error" });
   }
-  // Or catch any validation error:
+  // Or catch any validation error — `status` carries the right code, including
+  // 415 for a body that was not sent as JSON.
   if (error instanceof ValidationError) {
-    return res.status(err.status).json({ message: err.message });
+    return res.status(error.status).json({ message: error.message });
   }
   next(error);
 });
 ```
+
+`ValidationError.cause` holds the underlying [Standard Schema](https://standardschema.dev/) issues.
 
 ---
 
@@ -406,6 +461,7 @@ app.use((error, req, res, next) => {
 | `defineMiddleware<TAdds, TRequirements>(fn)` | Creates a reusable typed middleware with Express framework context; `TRequirements` is a config object with optional `extensions`, `params`, `query`, and `body` fields |
 | `ValidationError`            | Base class — has `status` and `cause: StandardSchemaV1.Issue[]`                    |
 | `RequestValidationError`     | Thrown on invalid request body or query (400)                                      |
+| `UnsupportedMediaTypeError`  | Thrown when a declared request body is not sent as JSON (415)                      |
 | `ResponseValidationError`    | Thrown on invalid response body (500)                                              |
 | `ExpressFrameworkContext`    | `{ req: RoutePactRequest, res: Response, next: NextFunction }`                     |
 | `ExpressHandlerContext<TRoute, TExtensions>` | Handler context type for a given pact route and middleware extensions — use to type controller methods |

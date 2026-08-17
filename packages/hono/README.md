@@ -55,9 +55,11 @@ const built = createRouter(PostPacts).routes({
 export default toHonoRouter(built);
 ```
 
-### `toHonoRouter(built)`
+### `toHonoRouter(built, options?)`
 
-Converts a `BuiltRouter` into a Hono app instance. Throws `"API Router Setup Failed"` if any handler is missing or a duplicate route is detected.
+Converts a `BuiltRouter` into a Hono app instance. The pact is validated here, so this throws `"API Router Setup Failed"` at boot — before the server accepts traffic — if a handler is missing, a route is duplicated, or the pact itself is malformed. The error lists every problem found, not just the first.
+
+`options` takes `onStreamError`, which is required when the pact has SSE routes. See [SSE handler failures](#error-handling).
 
 ### Handler return value
 
@@ -98,6 +100,11 @@ const built = createRouter(EventPacts).routes({
       // handler returns void — stream closes when the function resolves
     }),
 });
+
+export default toHonoRouter(built, {
+  // Required for SSE routes — see "SSE handler failures" below.
+  onStreamError: (error) => logger.error({ error }, "SSE stream failed"),
+});
 ```
 
 - Each `sendEvent` call validates the data against the `events` schema and writes a `data: ...\n\n` SSE frame
@@ -121,7 +128,7 @@ route.handler(async ({ sendEvent, c }) => {
 
 | Property     | Type                          | Description                                                                        |
 | ------------ | ----------------------------- | ---------------------------------------------------------------------------------- |
-| `params`     | inferred from path string     | Path parameters (e.g. `{ id: string }` for `/posts/:id`). `{}` if no params.      |
+| `params`     | inferred from path string     | Path parameters as matched by the router, percent-decoded (e.g. `{ id: string }` for `/posts/:id`). `{}` if no params. |
 | `query`      | inferred from `query` schema  | Validated query parameters. `{}` if the pact has no `query` schema — undeclared params are not passed through. |
 | `body`       | inferred from `request` schema | Parsed and validated request body. `undefined` if the pact has no `request` schema. |
 | `extensions` | merged middleware returns     | Typed object with all additions returned by upstream middleware. `{}` if none.     |
@@ -130,6 +137,28 @@ route.handler(async ({ sendEvent, c }) => {
 ---
 
 ## Middleware
+
+## Middleware and validation order
+
+The two registration sites run on opposite sides of validation:
+
+```
+router middleware  →  validation  →  route middleware  →  handler
+```
+
+That split is not arbitrary — it follows what each one can see. Router middleware is typed against any route in the pact, so its `body` is `undefined` and its `query` is `{}`; it cannot depend on validated input, so it is safe to run first. Route middleware is typed against its own route's schemas and may require a validated `body`, so it runs after.
+
+The practical consequence: **a guard registered with `createRouter(pact).use(...)` rejects a request before the schema engine runs.** Put authentication there and an anonymous caller never reaches your schemas — they get your 401 rather than a 400 describing a body they were never allowed to send.
+
+```ts
+createRouter(PostPacts)
+  .use(authenticate)   // runs first; rejects before validation
+  .routes({ ... });
+```
+
+Route-level middleware runs after validation, which is the right place for authorization — by then the caller is authenticated, so a validation error reveals nothing they could not already see. If some routes need a guard and others do not, group them into separate routers rather than reaching for route-level auth.
+
+Router middleware also runs for requests that later fail validation, which is usually what you want for logging, metrics and rate limiting.
 
 ### Router-level middleware (`.use()`)
 
@@ -348,32 +377,54 @@ Request and response validation is applied automatically when a pact has the cor
 
 **Request validation** — if the pact has a `request` schema (for `POST`/`PATCH`/`PUT`) or a `query` schema, the incoming data is validated before the handler runs. On failure, a `RequestValidationError` (status 400) is thrown.
 
+**JSON request bodies** — a route that declares a `request` schema only accepts `application/json` (including `charset` parameters and `+json` suffixes such as `application/vnd.api+json`). Anything else throws an `UnsupportedMediaTypeError` (status 415) before the body is read.
+
+This is a security boundary, not a formatting preference. `text/plain`, `application/x-www-form-urlencoded` and `multipart/form-data` are CORS-safelisted: a browser sends them cross-origin without a preflight. Accepting a JSON payload under one of those content types would let any origin drive a state-changing request against a cookie-authenticated API. Requiring `application/json` — which is not safelisted — puts every cross-origin write behind a preflight your CORS config controls.
+
+Note this covers request *bodies* only. A `GET` or `DELETE` route with side effects needs no body and is still reachable cross-origin, so cookie-authenticated APIs should also set `SameSite` cookies or use a CSRF token.
+
 **Array query params** — a query string carries no arity, so the pact decides it. Declare `query: z.object({ tags: z.array(z.string()) })` and `?tags=a&tags=b` arrives as `["a", "b"]`, while a lone `?tags=a` still arrives as `["a"]`. Scalar params declared alongside arrays keep their single value.
 
 **Response validation** — the handler's `body` is validated against the schema for the status it returned. A status mapped to `null` (or returned with no body) skips validation. On failure, a `ResponseValidationError` (status 500) is thrown.
+
+**SSE handler failures** — once the first event is written the headers are on the wire, so a later failure cannot become an error status and never reaches `app.onError`. Routepact closes the stream and passes the error to `onStreamError`. This is the only place these errors surface, so wire it to your logger:
+
+```ts
+const app = toHonoRouter(built, {
+  onStreamError: (error) => logger.error({ error }, "SSE stream failed"),
+});
+```
+
+This is required for any router with SSE routes — routepact will not log on your behalf, and silently dropping these errors is how they get lost in production. Pass `() => {}` to discard them deliberately; the router refuses to build otherwise, so you find out at boot rather than at 3am. The client sees the events sent before the failure and then a closed stream — an `EventSource` will reconnect, so a handler that fails deterministically will be retried.
 
 Register an error handler on the Hono app to format validation errors:
 
 ```ts
 import { RequestValidationError, ResponseValidationError, ValidationError } from "@routepact/hono";
+import type { ContentfulStatusCode } from "hono/utils/http-status";
 
 const app = toHonoRouter(built);
 
 app.onError((error, c) => {
   if (error instanceof RequestValidationError) {
-    return c.json({ message: "Invalid request", errors: err.cause }, 400);
+    return c.json({ message: "Invalid request" }, 400);
   }
   if (error instanceof ResponseValidationError) {
-    console.error("Response validation failed:", err.cause);
+    console.error("Response validation failed:", error.cause);
     return c.json({ message: "Internal server error" }, 500);
   }
-  // Or catch any validation error:
+  // Or catch any validation error — `status` carries the right code, including
+  // 415 for a body that was not sent as JSON.
   if (error instanceof ValidationError) {
-    return c.json({ message: err.message }, err.status as any);
+    return c.json({ message: error.message }, error.status as ContentfulStatusCode);
   }
   return c.json({ message: "Internal server error" }, 500);
 });
 ```
+
+`ValidationError.cause` holds the underlying [Standard Schema](https://standardschema.dev/) issues.
+
+This handler does not see failures inside an SSE stream — by the time one happens the response has already started. Those go to [`onStreamError`](#server-sent-events-sse).
 
 ---
 
@@ -392,6 +443,7 @@ app.onError((error, c) => {
 | `defineMiddleware<TAdds, TRequirements>(fn)` | Creates a reusable typed middleware with Hono framework context; `TRequirements` is a config object with optional `extensions`, `params`, `query`, and `body` fields |
 | `ValidationError`         | Base class — has `status` and `cause: StandardSchemaV1.Issue[]`           |
 | `RequestValidationError`  | Thrown on invalid request body or query (400)                             |
+| `UnsupportedMediaTypeError` | Thrown when a declared request body is not sent as JSON (415)           |
 | `ResponseValidationError` | Thrown on invalid response body (500)                                     |
 | `HonoFrameworkContext`    | `{ c: Context }` — the Hono context passed to all middleware and handlers |
 | `HonoHandlerContext<TRoute, TExtensions>` | Handler context type for a given pact route and middleware extensions — use to type controller methods |

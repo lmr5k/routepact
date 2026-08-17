@@ -20,6 +20,8 @@ const SseEventSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("ping"), timestamp: z.number() }),
 ]);
 
+const sseOptions = { onStreamError: () => {} };
+
 const SsePacts = definePact({
   stream: {
     path: "/stream/:id",
@@ -253,8 +255,6 @@ describe("toHonoRouter - HTTP requests", () => {
     expect(res.status).toBe(400);
   });
 
-  // The arity a pact expects is learned from the first request that needs the
-  // correction and reused afterwards, so mixed shapes must stay independent.
   it("keeps query arity correct across repeated requests", async () => {
     const app = toHonoRouter(buildFilterRouter());
     app.onError((_err, c) => c.json({ error: "validation error" }, 400));
@@ -607,10 +607,10 @@ describe("toHonoRouter - defineMiddleware with requirements", () => {
     const res = await toHonoRouter(built).request("/users", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: "leon" }),
+      body: JSON.stringify({ name: "rick" }),
     });
     expect(res.status).toBe(204);
-    expect(seen).toBe("leon");
+    expect(seen).toBe("rick");
   });
 
   it("accesses a required query at runtime", async () => {
@@ -627,9 +627,9 @@ describe("toHonoRouter - defineMiddleware with requirements", () => {
         })),
     });
 
-    const res = await toHonoRouter(built).request("/users/search?q=leon");
+    const res = await toHonoRouter(built).request("/users/search?q=rick");
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ name: "leon" });
+    expect(await res.json()).toEqual({ name: "rick" });
   });
 
   it("accesses a required param at runtime", async () => {
@@ -1025,19 +1025,66 @@ describe("toHonoRouter - multi-status responses", () => {
     expect(res.status).toBe(500);
   });
 
-  it("passes the body through unvalidated when the status has no schema", async () => {
+  it("refuses to send a body for a status the pact does not declare", async () => {
     const built = createRouter(GetUserPacts).routes({
       getById: (route) =>
         // GetUserPacts only defines a 200 schema; 503 has none
         route.handler(() => ({
           status: 503 as never,
-          body: { anything: true } as never,
+          body: { secret: "must not leak" } as never,
         })),
     });
 
-    const res = await toHonoRouter(built).request("/users/1");
-    expect(res.status).toBe(503);
-    expect(await res.json()).toEqual({ anything: true });
+    const app = toHonoRouter(built);
+    app.onError((err, c) =>
+      c.json(
+        { error: err.message },
+        ((err as Error & { status?: number }).status ?? 500) as never,
+      ),
+    );
+
+    const res = await app.request("/users/1");
+    expect(res.status).toBe(500);
+    expect(await res.text()).not.toContain("must not leak");
+  });
+
+  it("rejects a malformed handler result instead of serializing it", async () => {
+    const built = createRouter(GetUserPacts).routes({
+      getById: (route) =>
+        route.handler(() => ({ statusCode: 200, data: "oops" }) as never),
+    });
+
+    const app = toHonoRouter(built);
+    app.onError((err, c) =>
+      c.json(
+        { error: err.message },
+        ((err as Error & { status?: number }).status ?? 500) as never,
+      ),
+    );
+
+    const res = await app.request("/users/1");
+    expect(res.status).toBe(500);
+  });
+
+  it("sends no body for a bodiless status even if the handler returns one", async () => {
+    const NoContentPacts = definePact({
+      remove: {
+        path: "/users/:id",
+        method: "delete",
+        response: { 204: null },
+      },
+    });
+
+    const built = createRouter(NoContentPacts).routes({
+      remove: (route) =>
+        route.handler(() => ({ status: 204, body: { leak: true } }) as never),
+    });
+
+    const res = await toHonoRouter(built).request("/users/1", {
+      method: "DELETE",
+    });
+    expect(res.status).toBe(204);
+    expect(await res.text()).toBe("");
   });
 
   it("sends an empty body for a status declared as null", async () => {
@@ -1074,7 +1121,7 @@ describe("toHonoRouter - SSE", () => {
         }),
     });
 
-    const res = await toHonoRouter(built).request("/stream/1");
+    const res = await toHonoRouter(built, sseOptions).request("/stream/1");
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toContain("text/event-stream");
   });
@@ -1087,7 +1134,7 @@ describe("toHonoRouter - SSE", () => {
         }),
     });
 
-    const res = await toHonoRouter(built).request("/stream/1");
+    const res = await toHonoRouter(built, sseOptions).request("/stream/1");
     const text = await res.text();
     expect(text).toContain('data: {"type":"message","text":"hello"}');
   });
@@ -1100,7 +1147,7 @@ describe("toHonoRouter - SSE", () => {
         }),
     });
 
-    const res = await toHonoRouter(built).request("/stream/42");
+    const res = await toHonoRouter(built, sseOptions).request("/stream/42");
     const text = await res.text();
     expect(text).toContain('data: {"type":"message","text":"42"}');
   });
@@ -1114,7 +1161,7 @@ describe("toHonoRouter - SSE", () => {
         }),
     });
 
-    const res = await toHonoRouter(built).request("/stream/1");
+    const res = await toHonoRouter(built, sseOptions).request("/stream/1");
     const text = await res.text();
     expect(text).toContain('data: {"type":"message","text":"hello"}');
     expect(text).toContain('data: {"type":"ping","timestamp":1234}');
@@ -1130,7 +1177,7 @@ describe("toHonoRouter - SSE", () => {
         }),
     });
 
-    const res = await toHonoRouter(built).request("/stream/1");
+    const res = await toHonoRouter(built, sseOptions).request("/stream/1");
     const text = await res.text();
     const firstIdx = text.indexOf('"text":"first"');
     const pingIdx = text.indexOf('"type":"ping"');
@@ -1149,7 +1196,7 @@ describe("toHonoRouter - SSE", () => {
           }),
       });
 
-    const res = await toHonoRouter(built).request("/stream/1");
+    const res = await toHonoRouter(built, sseOptions).request("/stream/1");
     const text = await res.text();
     expect(text).toContain('data: {"type":"message","text":"welcome"}');
   });
@@ -1170,7 +1217,9 @@ describe("toHonoRouter - undeclared request data", () => {
         }),
     });
 
-    const res = await toHonoRouter(built).request("/users/1?sneaky=value");
+    const res = await toHonoRouter(built, sseOptions).request(
+      "/users/1?sneaky=value",
+    );
     expect(res.status).toBe(200);
     expect(seen).toEqual({});
   });
@@ -1185,7 +1234,7 @@ describe("toHonoRouter - undeclared request data", () => {
         }),
     });
 
-    await toHonoRouter(built).request("/users/1?sneaky=value");
+    await toHonoRouter(built, sseOptions).request("/users/1?sneaky=value");
     expect(raw).toEqual({ sneaky: "value" });
   });
 
@@ -1199,7 +1248,7 @@ describe("toHonoRouter - undeclared request data", () => {
         }),
     });
 
-    const res = await toHonoRouter(built).request("/users/1");
+    const res = await toHonoRouter(built, sseOptions).request("/users/1");
     expect(res.status).toBe(200);
     expect(seen).toBeUndefined();
   });
@@ -1214,7 +1263,9 @@ describe("toHonoRouter - undeclared request data", () => {
         }),
     });
 
-    await toHonoRouter(built).request("/users/search?q=leon&sneaky=value");
-    expect(seen).toEqual({ q: "leon" });
+    await toHonoRouter(built, sseOptions).request(
+      "/users/search?q=rick&sneaky=value",
+    );
+    expect(seen).toEqual({ q: "rick" });
   });
 });

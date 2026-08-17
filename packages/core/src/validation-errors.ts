@@ -29,3 +29,20 @@ export class ResponseValidationError extends ValidationError {
     this.name = "ResponseValidationError";
   }
 }
+
+export class UnsupportedMediaTypeError extends ValidationError {
+  constructor(received?: string | null) {
+    const message = `Expected a JSON request body, received Content-Type ${
+      received ? `"${received}"` : "(none)"
+    }`;
+    super(message, 415, [{ message }]);
+    this.name = "UnsupportedMediaTypeError";
+  }
+}
+
+export class ResponseContractError extends ValidationError {
+  constructor(message: string) {
+    super(message, 500, [{ message }]);
+    this.name = "ResponseContractError";
+  }
+}

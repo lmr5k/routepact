@@ -7,7 +7,11 @@ export type StandardSchemaObject = StandardSchemaV1<Record<string, unknown>>;
 
 // --- Primitives -----------------------------------------------------------
 
-export type HttpMethod = "get" | "post" | "patch" | "put" | "delete";
+export const HTTP_METHODS = ["get", "post", "put", "patch", "delete"] as const;
+export type HttpMethod = (typeof HTTP_METHODS)[number];
+export const BODY_METHODS = ["post", "put", "patch"] as const;
+export type BodyMethod = (typeof BODY_METHODS)[number];
+
 export type QueryParam = Record<string, string | number | boolean | undefined>;
 
 // --- Pact definition ------------------------------------------------------
