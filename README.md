@@ -25,7 +25,7 @@ The pact is also the boundary at runtime for the two inputs it can describe. A r
 
 Path parameters are not part of that: a pact declares them through the path string, not a schema, so `params` holds whatever the router matched — percent-decoded, and typed `string`.
 
-Routes marked with `sse: true` become Server-Sent Event endpoints. Instead of `response`, they declare an `events` schema; the handler receives a `sendEvent` function and streams validated events to the client — discriminated union schemas are a natural fit for typed event streams.
+Routes marked with `sse: true` become Server-Sent Event endpoints, on `get` or `post`. Instead of `response`, they declare an `events` schema; the handler receives a `sendEvent` function and streams validated events to the client — discriminated union schemas are a natural fit for typed event streams. The client subscribes with `client.stream(...)`, which goes through `fetch` and therefore through the same hooks, headers, and credentials as every other call.
 
 ## Installation
 

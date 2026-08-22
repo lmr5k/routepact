@@ -88,7 +88,7 @@ If the pact has no `query` schema, `query` accepts `never` and TypeScript will p
 
 ## Config
 
-Pass a `RequestConfig` object as the second argument to `createClient`. It accepts `fetchInit`, `beforeRequest` hooks, and `afterResponse` hooks — all optional and composable.
+Pass a `RequestConfig` object as the second argument to `createClient`. It accepts `fetchInit`, `fetchImpl`, `defaultResponses`, `beforeRequest` hooks, and `afterResponse` hooks — all optional and composable.
 
 ### `fetchInit`
 
@@ -104,6 +104,25 @@ export const client = createClient("https://api.example.com", {
   },
 });
 ```
+
+`stream` supplies its own `signal` — the one its cleanup function aborts — so a `signal` in `fetchInit` applies to `request` only. A timeout is the reason this matters: an SSE subscription is meant to outlive one.
+
+### `fetchImpl`
+
+A stand-in for the global `fetch`, used by both `request` and `stream`. It receives the fully built `Request` — the one the `beforeRequest` hooks have already seen — and returns the `Response`.
+
+This exists for React Native: its built-in `fetch` buffers the whole response body, so a `stream` opened with it delivers nothing until the endpoint closes. `expo/fetch` streams:
+
+```ts
+import { fetch as expoFetch } from "expo/fetch";
+import { createClient, type FetchImpl } from "@routepact/client";
+
+export const client = createClient("https://api.example.com", {
+  fetchImpl: expoFetch as FetchImpl,
+});
+```
+
+The default is the global `fetch`, which streams in browsers and on Node.
 
 ### `defaultResponses`
 
@@ -208,7 +227,7 @@ export const externalApi = createClient("https://api.partner.com");
 
 ## Server-Sent Events (SSE)
 
-For SSE routes (marked with `sse: true` in the pact), use the client's `stream` method. It opens an `EventSource` connection, validates each incoming event against the pact's `events` schema, and returns a cleanup function that closes the stream.
+For SSE routes (marked with `sse: true` in the pact), use the client's `stream` method. It opens the connection with `fetch`, parses the event stream, validates each event against the pact's `events` schema, and returns a function that closes the connection.
 
 ```ts
 import { createClient } from "@routepact/client";
@@ -224,12 +243,12 @@ const close = client.stream(
     if (event.type === "ping") console.log("ping", event.timestamp);
   },
   (error) => {
-    // called on connection errors (Event) or validation failures (ClientValidationError)
+    // see "Stream failures" below
     console.error(error);
   },
 );
 
-// later — closes the EventSource
+// later — aborts the request and stops reading
 close();
 ```
 
@@ -243,7 +262,38 @@ const close = client.stream(
 );
 ```
 
-`stream` uses the browser's native `EventSource` API under the hood. It is intended for browser environments — for Node.js SSE clients, use `fetch` with a readable stream instead. Note that `EventSource` cannot send custom headers or a request body, so the client's `fetchInit` and request hooks do not apply to SSE subscriptions.
+Because `stream` goes through `fetch`, it is the same request path as `request`: `fetchInit`, `fetchImpl`, and the `beforeRequest` / `afterResponse` hooks all apply, so an SSE route behind auth is reachable with the headers or cookies your hooks already set. It runs anywhere `fetch` streams — including React Native, where `EventSource` does not exist (see [`fetchImpl`](#fetchimpl)).
+
+### `get` and `post`
+
+An SSE pact route may be `get` or `post`; the other three methods are a type error. `get` is the subscription form — parameters and query, no body — and stays consumable from a bare `EventSource` in a browser. Use `post` when the subscription needs a payload that doesn't fit in a query string:
+
+```ts
+const close = client.stream(
+  AssistantPacts.ask,               // { path: "/ask", method: "post", sse: true, request, events }
+  { payload: { prompt: "why is the sky blue?" } },
+  (event) => console.log(event),
+);
+```
+
+The payload is validated against the pact's `request` schema before anything is sent, exactly as in `request`.
+
+### Stream failures
+
+Everything that goes wrong reaches `onError`; nothing is swallowed.
+
+| what happened | what `onError` receives |
+| --- | --- |
+| the server answered non-2xx before the stream began | `StreamStatusError` with `.status` and the body validated against [`defaultResponses`](#defaultresponses) — an expired session arrives as a typed `401` |
+| that status is declared by neither the pact nor `defaultResponses` | `UnexpectedStatusError`, as in `request` |
+| the response was 2xx but not `text/event-stream` | `StreamContentTypeError` with `.contentType` — usually a proxy or a login page in front of the endpoint |
+| the payload or an event failed its schema | `ClientValidationError` |
+| an event was not valid JSON | the `SyntaxError` from parsing it |
+| the connection was cut mid-stream | the transport's error — a truncated chunked response never reaches its terminating chunk, so the reader rejects rather than reporting a clean end |
+
+A malformed or invalid single event does not end the subscription — it is reported and reading continues. Everything else ends it. A stream that ends normally calls neither callback again, and closing it yourself is not an error: after `close()`, `onError` is not called.
+
+> **No automatic reconnect.** `EventSource` reconnects on its own after a dropped connection; `fetch` does not, and `stream` deliberately does not rebuild it. A silent reconnect replays the stream without the caller knowing — on an expensive or non-idempotent endpoint a visible error is better than an invisible retry. Reconnect in `onError` if you want it, where you can decide whether replaying is safe.
 
 ---
 
@@ -277,7 +327,7 @@ Returns a client object with `request` and `stream` methods. The client is gener
 - `options.payload` - required for `post`, `patch`, `put` when the pact has a `request` schema
 - `options.query` - typed from the pact's `query` schema; required if the schema has required fields
 - `request` returns `RouteClientResult<TPact, TDefaultResponse>` - a `{ status, body }` discriminated union over the pact's declared response statuses **plus** any statuses added via `defaultResponses`. Throws `ClientValidationError` if the body fails its status schema, or `UnexpectedStatusError` if the status was declared by neither.
-- `stream` opens an `EventSource` for an `sse: true` pact, validates each event against its `events` schema, and returns a cleanup `() => void`. See [Server-Sent Events](#server-sent-events-sse).
+- `stream` opens a `fetch` connection for an `sse: true` pact (`get` or `post`), validates each event against its `events` schema, and returns a cleanup `() => void` that aborts it. Failures go to `onError`. See [Server-Sent Events](#server-sent-events-sse).
 
 ### `RequestConfig`
 
@@ -287,6 +337,8 @@ interface RequestConfig<TDefaultResponse extends ResponseSchemaMap> {
   fetchInit?: Omit<RequestInit, "method" | "body" | "headers">;
   /** Fallback response schemas (status -> schema), used when the pact doesn't declare the returned status. */
   defaultResponses?: TDefaultResponse;
+  /** Stand-in for the global fetch, used by both request and stream — e.g. `fetch` from `expo/fetch`. */
+  fetchImpl?: (request: Request) => Promise<Response>;
   beforeRequest?: Array<(request: Request) => Request | void | Promise<Request | void>>;
   afterResponse?: Array<(request: Request, response: Response) => Response | void | Promise<Response | void>>;
 }
@@ -297,7 +349,10 @@ interface RequestConfig<TDefaultResponse extends ResponseSchemaMap> {
 | Export                             | Description                                                                                          |
 | ---------------------------------- | ---------------------------------------------------------------------------------------------------- |
 | `createClient(baseUrl, config?)`   | Creates a typed client bound to a base URL with optional config — exposes `request` and `stream` methods |
-| `client.stream(...)`         | Opens a typed `EventSource` subscription for an SSE pact route — returns a cleanup `() => void`     |
-| `RequestConfig`                    | Config for `createClient` — `fetchInit`, `defaultResponses`, `beforeRequest`, and `afterResponse`   |
+| `client.stream(...)`         | Opens a typed `fetch` subscription for an SSE pact route — returns a cleanup `() => void`     |
+| `RequestConfig`                    | Config for `createClient` — `fetchInit`, `fetchImpl`, `defaultResponses`, `beforeRequest`, and `afterResponse` |
+| `FetchImpl`                        | `(request: Request) => Promise<Response>` — the shape of `fetchImpl`                                 |
 | `ClientValidationError`            | Thrown when response or payload validation fails — has `field` and `cause: StandardSchemaV1.Issue[]` |
 | `UnexpectedStatusError`            | Thrown when the response status isn't declared in the pact's `response` map — has `status` and parsed `body` |
+| `StreamStatusError`                | Passed to a stream's `onError` when the server answered non-2xx before the stream began — has `status` and validated `body` |
+| `StreamContentTypeError`           | Passed to a stream's `onError` when the response was not `text/event-stream` — has `contentType`      |

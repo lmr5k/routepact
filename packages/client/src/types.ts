@@ -1,10 +1,4 @@
-import type {
-  AnyPactRoute,
-  ResponseSchemaMap,
-  RouteEvent,
-  RouteOptions,
-  RouteOptionsRequired,
-} from "@routepact/core";
+import type { ResponseSchemaMap } from "@routepact/core";
 
 export type BeforeRequestHook = (
   request: Request,
@@ -14,6 +8,8 @@ export type AfterResponseHook = (
   request: Request,
   response: Response,
 ) => Response | void | Promise<Response> | Promise<void>;
+
+export type FetchImpl = (request: Request) => Promise<Response>;
 
 export interface FetchHooks {
   beforeRequest?: BeforeRequestHook[];
@@ -26,4 +22,6 @@ export interface RequestConfig<TDefaultResponse extends ResponseSchemaMap>
   fetchInit?: Omit<RequestInit, "method" | "body" | "headers">;
   /** Default response schemas, which are used if the returned status has no corresponding response-schema in the pact */
   defaultResponses?: TDefaultResponse;
+  /** Replacement for the global `fetch`, used by both `request` and `stream`. */
+  fetchImpl?: FetchImpl;
 }

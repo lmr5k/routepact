@@ -31,6 +31,16 @@ const SsePacts = definePact({
   },
 });
 
+const SsePostPacts = definePact({
+  ask: {
+    path: "/ask",
+    method: "post",
+    sse: true,
+    request: z.object({ prompt: z.string() }),
+    events: SseEventSchema,
+  },
+});
+
 // Single route that can answer with one of several status codes, each with its
 // own response schema — used to exercise per-status response validation.
 const MultiStatusPacts = definePact({
@@ -1184,6 +1194,47 @@ describe("toHonoRouter - SSE", () => {
     const lastIdx = text.indexOf('"text":"last"');
     expect(firstIdx).toBeLessThan(pingIdx);
     expect(pingIdx).toBeLessThan(lastIdx);
+  });
+
+  it("makes the request body available in a post SSE handler", async () => {
+    const built = createRouter(SsePostPacts).routes({
+      ask: (route) =>
+        route.handler(async ({ body, sendEvent }) => {
+          await sendEvent({ type: "message", text: body.prompt });
+        }),
+    });
+
+    const res = await toHonoRouter(built, sseOptions).request("/ask", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ prompt: "why" }),
+    });
+
+    expect(res.headers.get("content-type")).toContain("text/event-stream");
+    await expect(res.text()).resolves.toContain(
+      'data: {"type":"message","text":"why"}',
+    );
+  });
+
+  it("validates the request body of a post SSE route before streaming", async () => {
+    const built = createRouter(SsePostPacts).routes({
+      ask: (route) =>
+        route.handler(async ({ sendEvent }) => {
+          await sendEvent({ type: "message", text: "never sent" });
+        }),
+    });
+
+    const app = toHonoRouter(built, sseOptions);
+    app.onError((_err, c) => c.json({ error: "validation error" }, 400));
+
+    const res = await app.request("/ask", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ prompt: 42 }),
+    });
+
+    expect(res.status).toBe(400);
+    expect(res.headers.get("content-type")).not.toContain("text/event-stream");
   });
 
   it("makes extensions from middleware available in SSE handler", async () => {

@@ -125,6 +125,8 @@ export const NotificationPacts = definePact({
 
 The handler return type becomes `void` for SSE routes — use `sendEvent` instead of returning `{ status, body }`. `sendEvent` is typed to the `events` schema. See the adapter READMEs for the full handler example and connection lifetime details.
 
+An SSE route is `get` or `post` (`SseMethod`); the other three methods are rejected at compile time and when the router is built. `get` is the subscription form — parameters and query, no body — and stays consumable from a bare `EventSource` in a browser. `post` is for a subscription that needs a payload no query string can carry, and its `request` schema is validated like any other body. `put` and `patch` name a representation of a resource that an event stream is not, and would in any case do nothing `post` does not; `delete` may not carry a body.
+
 ## Path parameters
 
 Parameters in the path (`:param`) are extracted as a type-safe object. The server adapter automatically populates `params` and types it as `{ [key: string]: string }` based on the path string — no schema needed.
@@ -181,10 +183,11 @@ Both extend `ValidationError` and expose a `cause` property with the Standard Sc
 | `AnyPactRoute`                  | Widened route type — `HttpPactRoute<...> \| SsePactRoute<...>`                                       |
 | `PactRoute<TPath, TMethod>`     | A single route — the union of `HttpPactRoute` and `SsePactRoute`                                     |
 | `HttpPactRoute<TPath, TMethod>` | A standard route: `response` required (a `ResponseSchemaMap`), no `events`                           |
-| `SsePactRoute<TPath, TMethod>`  | An SSE route (`sse: true`): `events` required, no `response`                                         |
+| `SsePactRoute<TPath, TMethod>`  | An SSE route (`sse: true`): `events` required, no `response`; `TMethod` is an `SseMethod`             |
 | `ResponseSchemaMap`             | `{ [status: number]: StandardSchemaObject \| null }` — per-status response schemas (`null` = no body) |
 | `BaseRouteValidation`           | The shared optional schemas (`request`, `query`) every route may declare                             |
 | `HttpMethod`                    | `"get" \| "post" \| "patch" \| "put" \| "delete"`                                                   |
+| `SseMethod`                     | `"get" \| "post"` — the methods an SSE route may use                                                 |
 | `BuiltRouter`                   | The result of calling `.routes()` on a `RouterBuilder` — passed to `toExpressRouter` / `toHonoRouter` |
 | `FinalizedRoute`                | The result of calling `.handler()` on a `RouteBuilder`                                               |
 | `MiddlewareContext`             | Context object passed to `.use()` callbacks — includes `params`, `query`, `body`, `extensions`, plus framework properties |

@@ -108,6 +108,7 @@ export default toHonoRouter(built, {
 ```
 
 - Each `sendEvent` call validates the data against the `events` schema and writes a `data: ...\n\n` SSE frame
+- The route may be `get` or `post` — a `post` stream carries a `request` schema, validated before the stream opens, and reaches the handler as `body`
 - `Content-Type: text/event-stream` is set automatically
 - Middleware (router-level and route-level) runs normally before the handler
 - The handler return type is `void` — do not return `{ status, body }` for SSE routes
@@ -395,7 +396,7 @@ const app = toHonoRouter(built, {
 });
 ```
 
-This is required for any router with SSE routes — routepact will not log on your behalf, and silently dropping these errors is how they get lost in production. Pass `() => {}` to discard them deliberately; the router refuses to build otherwise, so you find out at boot rather than at 3am. The client sees the events sent before the failure and then a closed stream — an `EventSource` will reconnect, so a handler that fails deterministically will be retried.
+This is required for any router with SSE routes — routepact will not log on your behalf, and silently dropping these errors is how they get lost in production. Pass `() => {}` to discard them deliberately; the router refuses to build otherwise, so you find out at boot rather than at 3am. The client sees the events sent before the failure and then a cut stream, which `@routepact/client` reports to the subscription's `onError` — a bare `EventSource` instead reconnects on its own, so a handler that fails deterministically will be retried.
 
 Register an error handler on the Hono app to format validation errors:
 

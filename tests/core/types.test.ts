@@ -444,4 +444,40 @@ describe("route shape discrimination", () => {
       sse: true;
     }>().not.toExtend<AnyPactRoute>();
   });
+
+  it("accepts an sse route on post", () => {
+    expectTypeOf<{
+      path: "/x";
+      method: "post";
+      sse: true;
+      events: typeof eventSchema;
+    }>().toExtend<AnyPactRoute>();
+  });
+
+  it("rejects an sse route on put", () => {
+    expectTypeOf<{
+      path: "/x";
+      method: "put";
+      sse: true;
+      events: typeof eventSchema;
+    }>().not.toExtend<AnyPactRoute>();
+  });
+
+  it("rejects an sse route on patch", () => {
+    expectTypeOf<{
+      path: "/x";
+      method: "patch";
+      sse: true;
+      events: typeof eventSchema;
+    }>().not.toExtend<AnyPactRoute>();
+  });
+
+  it("rejects an sse route on delete", () => {
+    expectTypeOf<{
+      path: "/x";
+      method: "delete";
+      sse: true;
+      events: typeof eventSchema;
+    }>().not.toExtend<AnyPactRoute>();
+  });
 });

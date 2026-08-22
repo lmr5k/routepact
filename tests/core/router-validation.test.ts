@@ -8,7 +8,10 @@ import { z } from "zod";
 
 const schema = z.object({ id: z.string() });
 
-function buildBoth(pact: object): { express: () => void; hono: () => void } {
+function buildBoth(
+  pact: object,
+  options?: { onStreamError: (error: unknown) => void },
+): { express: () => void; hono: () => void } {
   const handlers = Object.fromEntries(
     Object.keys(pact).map((key) => [
       key,
@@ -21,10 +24,12 @@ function buildBoth(pact: object): { express: () => void; hono: () => void } {
     express: () =>
       toExpressRouter(
         createRouter(pact as never).routes(handlers as never) as never,
+        options,
       ),
     hono: () =>
       toHonoRouter(
         createHonoRouter(pact as never).routes(handlers as never) as never,
+        options,
       ),
   };
 }
@@ -113,6 +118,25 @@ describe("pact validation - sse routes", () => {
       },
       "sse routes declare `events`, not `response`",
     );
+  });
+
+  it("rejects an sse route on a method other than get or post", () => {
+    for (const method of ["put", "patch", "delete"]) {
+      expectRejected(
+        { a: { method, path: "/a", sse: true, events: schema } },
+        "sse routes are get, post only",
+      );
+    }
+  });
+
+  it("accepts an sse route on post", () => {
+    const { express, hono } = buildBoth(
+      { a: { method: "post", path: "/a", sse: true, events: schema } },
+      { onStreamError: () => {} },
+    );
+
+    expect(express).not.toThrow();
+    expect(hono).not.toThrow();
   });
 
   it("rejects events on a non-sse route", () => {

@@ -120,6 +120,16 @@ const SsePacts = definePact({
   },
 });
 
+const SsePostPacts = definePact({
+  ask: {
+    path: "/ask",
+    method: "post",
+    sse: true,
+    request: z.object({ prompt: z.string() }),
+    events: SseEventSchema,
+  },
+});
+
 // Same path, different methods — verifies no false-positive duplicate detection
 const GetAndPatchUserPacts = definePact({
   get: {
@@ -1085,6 +1095,38 @@ describe("toExpressRouter - SSE", () => {
       makeApp(toExpressRouter(built, sseOptions)),
     ).get("/stream/42");
     expect(res.text).toContain('data: {"type":"message","text":"42"}');
+  });
+
+  it("makes the request body available in a post SSE handler", async () => {
+    const built = createRouter(SsePostPacts).routes({
+      ask: (route) =>
+        route.handler(async ({ body, sendEvent }) => {
+          await sendEvent({ type: "message", text: body.prompt });
+        }),
+    });
+
+    const res = await supertest(makeApp(toExpressRouter(built, sseOptions)))
+      .post("/ask")
+      .send({ prompt: "why" });
+
+    expect(res.headers["content-type"]).toContain("text/event-stream");
+    expect(res.text).toContain('data: {"type":"message","text":"why"}');
+  });
+
+  it("validates the request body of a post SSE route before streaming", async () => {
+    const built = createRouter(SsePostPacts).routes({
+      ask: (route) =>
+        route.handler(async ({ sendEvent }) => {
+          await sendEvent({ type: "message", text: "never sent" });
+        }),
+    });
+
+    const res = await supertest(makeApp(toExpressRouter(built, sseOptions)))
+      .post("/ask")
+      .send({ prompt: 42 });
+
+    expect(res.status).toBe(400);
+    expect(res.headers["content-type"]).not.toContain("text/event-stream");
   });
 
   it("sends different event types from the discriminated union in a single stream", async () => {

@@ -12,6 +12,7 @@ import {
   type BuiltRouter,
   HTTP_METHODS,
   type HttpMethod,
+  SSE_METHODS,
 } from "./types.js";
 import {
   ResponseContractError,
@@ -22,6 +23,7 @@ import {
 
 const HTTP_METHODS_SET = new Set<string>(HTTP_METHODS);
 const BODY_METHODS_SET = new Set<string>(BODY_METHODS);
+const SSE_METHODS_SET = new Set<string>(SSE_METHODS);
 
 export function isStandardSchema(value: unknown): boolean {
   if (typeof value !== "object" || value === null || !("~standard" in value)) {
@@ -83,6 +85,13 @@ function collectRouteIssues(key: string, route: AnyPactRoute): string[] {
   }
 
   if (route.sse) {
+    if (method && !SSE_METHODS_SET.has(method)) {
+      issues.push(
+        at(
+          `sse routes are ${[...SSE_METHODS_SET].join(", ")} only — received "${method}"`,
+        ),
+      );
+    }
     if (!isStandardSchema(route.events)) {
       issues.push(at("sse routes must declare an `events` Standard Schema"));
     }

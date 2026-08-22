@@ -11,6 +11,8 @@ export const HTTP_METHODS = ["get", "post", "put", "patch", "delete"] as const;
 export type HttpMethod = (typeof HTTP_METHODS)[number];
 export const BODY_METHODS = ["post", "put", "patch"] as const;
 export type BodyMethod = (typeof BODY_METHODS)[number];
+export const SSE_METHODS = ["get", "post"] as const;
+export type SseMethod = Extract<HttpMethod, (typeof SSE_METHODS)[number]>;
 
 export type QueryParam = Record<string, string | number | boolean | undefined>;
 
@@ -42,7 +44,7 @@ export type HttpPactRoute<
 // An SSE route must declare its `events` schema and cannot declare `response`.
 export type SsePactRoute<
   TPath extends string,
-  TMethod extends HttpMethod,
+  TMethod extends SseMethod,
 > = BaseRouteValidation & {
   path: TPath;
   method: TMethod;
@@ -53,7 +55,9 @@ export type SsePactRoute<
 
 export type PactRoute<TPath extends string, TMethod extends HttpMethod> =
   | HttpPactRoute<TPath, TMethod>
-  | SsePactRoute<TPath, TMethod>;
+  // `Extract` narrows to `never` for the three methods an SSE route cannot
+  // use, leaving a variant no route object can satisfy.
+  | SsePactRoute<TPath, Extract<TMethod, SseMethod>>;
 
 export type AnyPactRoute = PactRoute<string, HttpMethod>;
 
