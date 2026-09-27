@@ -113,7 +113,9 @@ async function readFrames(
   onFrame: (data: string) => Promise<void>,
 ): Promise<void> {
   const reader = body.getReader();
-  const cancel = () => void reader.cancel();
+  const cancel = () => {
+    reader.cancel().catch(() => {});
+  };
   signal.addEventListener("abort", cancel, { once: true });
 
   try {

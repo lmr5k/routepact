@@ -559,6 +559,52 @@ describe("client.stream failures", () => {
 // ---------------------------------------------------------------------------
 
 describe("client.stream close", () => {
+  it("handles cancellation when abort has already errored the body", async () => {
+    let streamController: ReadableStreamDefaultController<Uint8Array>;
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        streamController = controller;
+      },
+    });
+    const abortError = new DOMException(
+      "The operation was aborted",
+      "AbortError",
+    );
+    const fetchImpl = vi.fn(async (request: Request) => {
+      request.signal.addEventListener("abort", () => {
+        streamController.error(abortError);
+      });
+      return new Response(body, {
+        status: 200,
+        headers: { "Content-Type": "text/event-stream" },
+      });
+    });
+    const onError = vi.fn();
+    const unhandledRejections: unknown[] = [];
+    const onUnhandledRejection = (reason: unknown) => {
+      unhandledRejections.push(reason);
+    };
+    process.on("unhandledRejection", onUnhandledRejection);
+
+    try {
+      const close = createClient("https://api.test", { fetchImpl }).stream(
+        SseNoParamsPacts.notifications,
+        undefined,
+        vi.fn(),
+        onError,
+      );
+
+      await vi.waitFor(() => expect(body.locked).toBe(true));
+      close();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(unhandledRejections).toEqual([]);
+      expect(onError).not.toHaveBeenCalled();
+    } finally {
+      process.off("unhandledRejection", onUnhandledRejection);
+    }
+  });
+
   it("aborts the request signal", async () => {
     const mockFetch = makeSseFetch([]);
 

@@ -1,6 +1,6 @@
 # @routepact/express
 
-Express adapter for `@routepact/core` pacts. Provides a fluent router builder, automatic request/response validation, and support for both typed and native Express middleware.
+Express adapter for route pacts, with validation and typed or native middleware.
 
 ## Installation
 
@@ -9,17 +9,17 @@ npm install @routepact/express @routepact/core express
 npm install -D @types/express
 ```
 
-You also need a schema library that implements the [Standard Schema](https://standardschema.dev/) interface (e.g. Zod, Valibot, ArkType) for defining your pacts.
+Add a [Standard Schema](https://standardschema.dev/) library. Examples use Zod.
 
 ```bash
-npm install zod    # or valibot, arktype, etc.
+npm install zod
 ```
 
 ## Core concepts
 
 ### `createRouter(pact)`
 
-Creates a `RouterBuilder` for the given pact. Chain `.use()`, `.useNative()`, and `.routes()` to configure it, then pass the result to `toExpressRouter`.
+Build handlers and middleware for a pact, then pass the result to `toExpressRouter`.
 
 ```ts
 import { createRouter, toExpressRouter } from "@routepact/express";
@@ -62,13 +62,13 @@ app.listen(3000);
 
 ### `toExpressRouter(built, options?)`
 
-Converts a `BuiltRouter` into an Express `Router` that can be mounted with `app.use()`. The pact is validated here, so this throws `"API Router Setup Failed"` at boot — before the server accepts traffic — if a handler is missing, a route is duplicated, or the pact itself is malformed. The error lists every problem found, not just the first.
+Converts a `BuiltRouter` into an Express `Router` that can be mounted with `app.use()`. Setup checks for missing handlers, duplicate routes, and malformed pacts. It reports all problems before serving requests.
 
-`options` takes `onStreamError`, which is required when the pact has SSE routes. See [SSE handler failures](#error-handling).
+`onStreamError` is required for SSE routes. See [Validation](#validation).
 
 ### Handler return value
 
-Return `{ status, body }` from the handler. `status` must be one of the codes declared in the pact's `response` map, and `body` is typed to — and validated against — that status's schema. The return type is a discriminated union over the declared statuses, so TypeScript checks that each `body` matches its `status`. For a status declared as `null` (no body), return just `{ status }`.
+Return `{ status, body }` using a declared status. TypeScript checks the body type; the adapter validates it. For a `null` status, return only `{ status }`.
 
 ```ts
 // response: { 200: Post, 404: z.object({ error: z.string() }), 204: null }
@@ -82,7 +82,7 @@ route.handler(() => ({ status: 204 })) // 204 declared as null — no body
 
 ### Server-Sent Events (SSE)
 
-Mark a pact route with `sse: true` to create a streaming endpoint. SSE routes declare an `events` schema (not `response`). The handler receives a `sendEvent` function instead of returning `{ status, body }` — call it one or more times to push typed events to the client. A discriminated union is the natural `events` schema, letting you send different event shapes in a single stream:
+SSE routes use `sse: true` and an `events` schema. Call `sendEvent` to send validated events. A discriminated union supports multiple event shapes:
 
 ```ts
 const EventPacts = definePact({
@@ -117,12 +117,10 @@ app.use(
 app.listen(3000);
 ```
 
-- Each `sendEvent` call validates the data against the `events` schema and writes a `data: ...\n\n` SSE frame
-- The route may be `get` or `post` — a `post` stream carries a `request` schema, validated before the stream opens, and reaches the handler as `body`
+- `sendEvent` validates and writes a `data: ...\n\n` frame.
+- SSE routes support `get` or `post`; `post` can validate a request body.
 - `Content-Type: text/event-stream`, `Cache-Control: no-cache`, and `Connection: keep-alive` are set automatically
-- Middleware (router-level and route-level) runs normally before the handler
-- The handler return type is `void` — do not return `{ status, body }` for SSE routes
-- **The connection closes when the handler function returns.** For a long-lived stream, keep the handler alive with a loop. Use `req.on("close", ...)` to detect client disconnect:
+- The connection closes when the `void` handler returns. Keep it running for a long-lived stream. Use `req.on("close", ...)` to detect client disconnect:
 
 ```ts
 route.handler(async ({ sendEvent, req }) => {
@@ -148,21 +146,19 @@ route.handler(async ({ sendEvent, req }) => {
 | `res`        | `Response`                   | Express response object.                                                           |
 | `next`       | `NextFunction`               | Express next function — use to forward errors to your error handler.               |
 
----
-
 ## Middleware
 
-## Middleware and validation order
+### Middleware and validation order
 
-The two registration sites run on opposite sides of validation:
+Middleware runs in this order:
 
 ```
 router middleware  →  validation  →  route middleware  →  handler
 ```
 
-That split is not arbitrary — it follows what each one can see. Router middleware is typed against any route in the pact, so its `body` is `undefined` and its `query` is `{}`; it cannot depend on validated input, so it is safe to run first. Route middleware is typed against its own route's schemas and may require a validated `body`, so it runs after.
+Router middleware cannot access validated body or query data. Route middleware can.
 
-The practical consequence: **a guard registered with `createRouter(pact).use(...)` rejects a request before the schema engine runs.** Put authentication there and an anonymous caller never reaches your schemas — they get your 401 rather than a 400 describing a body they were never allowed to send.
+Put authentication in router middleware to reject requests before validation:
 
 ```ts
 createRouter(PostPacts)
@@ -170,13 +166,11 @@ createRouter(PostPacts)
   .routes({ ... });
 ```
 
-Route-level middleware runs after validation, which is the right place for authorization — by then the caller is authenticated, so a validation error reveals nothing they could not already see. If some routes need a guard and others do not, group them into separate routers rather than reaching for route-level auth.
-
-Router middleware also runs for requests that later fail validation, which is usually what you want for logging, metrics and rate limiting.
+Route middleware can use validated input. Router middleware also runs for requests that fail validation, which suits logging and rate limits.
 
 ### Router-level middleware (`.use()`)
 
-Runs for every route in the router. Can return an object to add typed properties to `extensions` in downstream middleware and handlers.
+Runs for every route. Return an object to add typed `extensions` downstream.
 
 ```ts
 const built = createRouter(PostPacts)
@@ -191,17 +185,11 @@ const built = createRouter(PostPacts)
   });
 ```
 
-If the middleware doesn't need to add anything to `extensions`, return `void` (or nothing):
-
-```ts
-createRouter(PostPacts).use(() => {
-  console.log("request received");
-});
-```
+Return nothing if the middleware adds no extensions.
 
 ### Route-level middleware (`.use()`)
 
-Runs only for a specific route. Same signature as router-level middleware, but has access to the route's `params`, `query`, and `body` in addition to `extensions`.
+Runs on one route, with access to its validated `params`, `query`, and `body`.
 
 ```ts
 route
@@ -214,7 +202,7 @@ route
 
 ### `defineMiddleware`
 
-Helper for defining reusable typed middleware. Pre-typed with the Express framework context so you get autocomplete on `req`, `res`, and `next`.
+Define reusable middleware with typed Express context:
 
 ```ts
 import { defineMiddleware } from "@routepact/express";
@@ -237,11 +225,9 @@ route.use(withAuth).handler(({ extensions }) => {
 });
 ```
 
-Middleware defined with `defineMiddleware` can be shared across routers and routes.
-
 #### Declaring requirements
 
-Use type parameters to declare what the middleware requires and what it adds:
+Declare required inputs and added extensions with type parameters:
 
 ```ts
 defineMiddleware<TAdds, TRequirements>(fn)
@@ -303,11 +289,11 @@ createRouter(OrgPacts).routes({
 });
 ```
 
-TypeScript enforces requirements at the call site — using a middleware with unmet requirements is a compile error.
+TypeScript rejects middleware whose requirements are not met.
 
 ### Native Express middleware (`.useNative()`)
 
-Use standard Express `RequestHandler` functions directly. Native middleware runs in registration order alongside internal middleware.
+Use Express `RequestHandler` functions alongside typed middleware.
 
 ```ts
 import compression from "compression";
@@ -329,30 +315,9 @@ route
   }))
 ```
 
-### Middleware execution order
-
-Middleware runs in registration order. Router-level middleware (both internal and native) always runs before route-level middleware.
-
-```ts
-createRouter(PostPacts)
-  .use(() => calls.push("router-internal"))
-  .useNative((_req, _res, next) => { calls.push("router-native"); next(); })
-  .routes({
-    getById: (route) =>
-      route
-        .use(() => calls.push("route-internal"))
-        .useNative((_req, _res, next) => { calls.push("route-native"); next(); })
-        .handler(() => { calls.push("handler"); return { status: 200, body: { id: "1", title: "Hi" } }; }),
-  });
-
-// Order: router-internal -> router-native -> route-internal -> route-native -> handler
-```
-
----
-
 ## Controller pattern
 
-`ExpressHandlerContext` is a convenience type that combines the route's inferred types with the Express framework context. Use it to type handler methods defined outside the inline builder chain — e.g. in a controller class.
+Use `ExpressHandlerContext` to type controller methods outside the router builder:
 
 ```ts
 import { createRouter, toExpressRouter, ExpressHandlerContext } from "@routepact/express";
@@ -384,23 +349,17 @@ const built = createRouter(PostPacts)
 > route.handler((ctx) => controller.getById(ctx))
 > ```
 
-The second type parameter (`TExtensions`) defaults to `Record<never, never>` and can be omitted when no middleware adds extensions.
-
----
+Omit `TExtensions` when there are no extensions.
 
 ## Validation
-
-Request and response validation is applied automatically when a pact has the corresponding schemas.
 
 **Request validation** — if the pact has a `request` schema (for `POST`/`PATCH`/`PUT`) or a `query` schema, the incoming data is validated before the handler runs. On failure, `next(error)` is called with a `RequestValidationError` (status 400).
 
 **JSON request bodies** — a route that declares a `request` schema only accepts `application/json` (including `charset` parameters and `+json` suffixes such as `application/vnd.api+json`). Anything else is rejected with an `UnsupportedMediaTypeError` (status 415) before the body is read.
 
-This is a security boundary, not a formatting preference. `text/plain`, `application/x-www-form-urlencoded` and `multipart/form-data` are CORS-safelisted: a browser sends them cross-origin without a preflight. Accepting a JSON payload under one of those content types would let any origin drive a state-changing request against a cookie-authenticated API. Requiring `application/json` — which is not safelisted — puts every cross-origin write behind a preflight your CORS config controls.
+JSON content type triggers a CORS preflight for cross-origin writes. For cookie-authenticated APIs, also protect bodyless `GET` and `DELETE` routes with `SameSite` cookies or a CSRF token.
 
-Note this covers request *bodies* only. A `GET` or `DELETE` route with side effects needs no body and is still reachable cross-origin, so cookie-authenticated APIs should also set `SameSite` cookies or use a CSRF token.
-
-**Array query params** — a query string carries no arity, so the pact decides it. Declare `query: z.object({ tags: z.array(z.string()) })` and `?tags=a&tags=b` arrives as `["a", "b"]`, while a lone `?tags=a` still arrives as `["a"]`. Scalar params declared alongside arrays keep their single value.
+**Array query params** — `z.array(z.string())` receives `["a"]` for `?tags=a` and `["a", "b"]` for `?tags=a&tags=b`.
 
 **Response validation** — the handler's `body` is validated against the schema for the status it returned. A status mapped to `null` (or returned with no body) skips validation. On failure, `next(error)` is called with a `ResponseValidationError` (status 500).
 
@@ -414,7 +373,7 @@ app.use(
 );
 ```
 
-This is required for any router with SSE routes — routepact will not log on your behalf, and silently dropping these errors is how they get lost in production. Pass `() => {}` to discard them deliberately; the router refuses to build otherwise, so you find out at boot rather than at 3am. The client sees the events sent before the failure and then a cut stream, which `@routepact/client` reports to the subscription's `onError` — a bare `EventSource` instead reconnects on its own, so a handler that fails deterministically will be retried.
+`onStreamError` is required for SSE routers. Use `() => {}` only if you intend to discard errors. Clients receive a cut stream after any events already sent.
 
 Register an error handler in your Express app to format validation errors:
 
@@ -445,26 +404,6 @@ app.use((error, req, res, next) => {
 
 `ValidationError.cause` holds the underlying [Standard Schema](https://standardschema.dev/) issues.
 
----
-
 ## Duplicate route detection
 
-`toExpressRouter` throws at startup if two routes in a pact share the same HTTP method and path. Same path with different methods is allowed.
-
----
-
-## Type reference
-
-| Export                       | Description                                                                        |
-| ---------------------------- | ---------------------------------------------------------------------------------- |
-| `createRouter(pact)`         | Creates a `RouterBuilder` typed for Express                                        |
-| `toExpressRouter(built)`     | Converts a `BuiltRouter` into an Express `Router`                                  |
-| `defineMiddleware<TAdds, TRequirements>(fn)` | Creates a reusable typed middleware with Express framework context; `TRequirements` is a config object with optional `extensions`, `params`, `query`, and `body` fields |
-| `ValidationError`            | Base class — has `status` and `cause: StandardSchemaV1.Issue[]`                    |
-| `RequestValidationError`     | Thrown on invalid request body or query (400)                                      |
-| `UnsupportedMediaTypeError`  | Thrown when a declared request body is not sent as JSON (415)                      |
-| `ResponseValidationError`    | Thrown on invalid response body (500)                                              |
-| `ExpressFrameworkContext`    | `{ req: RoutePactRequest, res: Response, next: NextFunction }`                     |
-| `ExpressHandlerContext<TRoute, TExtensions>` | Handler context type for a given pact route and middleware extensions — use to type controller methods |
-| `RoutePactRequest`           | Express `Request` extended with the `_routepact` internal namespace                |
-| `RoutePactRequestHandler`    | Express request handler typed to use `RoutePactRequest`                            |
+`toExpressRouter` rejects duplicate method-and-path pairs at startup. Different methods may share a path.

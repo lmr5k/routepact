@@ -1,6 +1,6 @@
 # @routepact/core
 
-Shared types and utilities for defining type-safe route pacts. This package is the contract between your server and client — import it in shared code that both sides depend on.
+Define route pacts shared by your server and client.
 
 ## Installation
 
@@ -8,15 +8,15 @@ Shared types and utilities for defining type-safe route pacts. This package is t
 npm install @routepact/core
 ```
 
-You also need a schema library that implements the [Standard Schema](https://standardschema.dev/) interface (e.g. Zod, Valibot, ArkType). Examples below use Zod but any Standard Schema-compatible library works.
+Add a [Standard Schema](https://standardschema.dev/) library. Examples use Zod.
 
 ```bash
-npm install zod    # or valibot, arktype, etc.
+npm install zod
 ```
 
 ## Defining a pact
 
-`definePact` takes an object where each key is a route name and each value is a route definition with a `path`, `method`, and validation schemas. Every non-SSE route must declare a `response` map (keyed by HTTP status code); `request` and `query` are optional. SSE routes declare an `events` schema instead of `response`.
+Pass named routes to `definePact`. Each route has a `path`, `method`, and schemas. HTTP routes require a `response` map; SSE routes require `events` instead. `request` and `query` are optional.
 
 ```ts
 import { definePact } from "@routepact/core";
@@ -76,9 +76,7 @@ export const PostPacts = definePact({
 | `request`  | Only for `post`, `patch`, `put` | Object schema for the request body on the server                                            |
 | `query`    | Optional                        | Object schema for query parameters — typed on both server and client                        |
 
-A route is one or the other: a standard route declares `response` (and never `events`), an SSE route declares `events` (and never `response`). TypeScript rejects a route that declares neither, both, or the wrong one for its `sse` flag.
-
-All schemas must describe object types (e.g. `z.object(...)` in Zod). Primitive or array schemas are not supported at the pact level.
+TypeScript rejects missing or conflicting `response` and `events` fields. Schemas must describe objects, such as `z.object(...)`.
 
 ## Response statuses
 
@@ -92,9 +90,9 @@ response: {
 }
 ```
 
-The server adapter validates the handler's `body` against the schema for the status it returned; the client validates the received body against the schema for the status it got back. A `null` entry declares a status that sends/receives no body — the handler returns just `{ status: 204 }` and the adapters send an empty response.
+Server and client validate the body against the returned status. For a `null` status, return only `{ status: 204 }`; the response has no body.
 
-The handler return type and the client result are both a discriminated union over the declared statuses, so you narrow on `status` to reach the matching `body`:
+Narrow on `status` to get its body type:
 
 ```ts
 // handler
@@ -107,7 +105,7 @@ route.handler(({ params }) =>
 
 ## Server-Sent Events (SSE)
 
-Add `sse: true` to a route definition to mark it as a streaming endpoint. SSE routes declare an `events` schema (not `response`); the server adapter sets up the SSE response and injects a `sendEvent` function into the handler context. A discriminated union is the natural `events` schema, letting you send different event shapes in a single stream:
+SSE routes use `sse: true` and an `events` schema. The handler sends validated events with `sendEvent`. Use a discriminated union for multiple event shapes:
 
 ```ts
 export const NotificationPacts = definePact({
@@ -123,13 +121,13 @@ export const NotificationPacts = definePact({
 });
 ```
 
-The handler return type becomes `void` for SSE routes — use `sendEvent` instead of returning `{ status, body }`. `sendEvent` is typed to the `events` schema. See the adapter READMEs for the full handler example and connection lifetime details.
+SSE handlers return `void`. See the adapter READMEs for handler and connection examples.
 
-An SSE route is `get` or `post` (`SseMethod`); the other three methods are rejected at compile time and when the router is built. `get` is the subscription form — parameters and query, no body — and stays consumable from a bare `EventSource` in a browser. `post` is for a subscription that needs a payload no query string can carry, and its `request` schema is validated like any other body. `put` and `patch` name a representation of a resource that an event stream is not, and would in any case do nothing `post` does not; `delete` may not carry a body.
+SSE routes support `get` and `post`. Use `post` with a `request` schema when the subscription needs a body. A `get` stream can also be consumed with browser `EventSource`.
 
 ## Path parameters
 
-Parameters in the path (`:param`) are extracted as a type-safe object. The server adapter automatically populates `params` and types it as `{ [key: string]: string }` based on the path string — no schema needed.
+Path segments such as `:id` become typed string parameters. No schema is needed.
 
 ```ts
 // TypeScript requires params when the path has parameters
@@ -139,11 +137,11 @@ await client.request(PostPacts.getById, { params: { id: "abc" } });
 await client.request(PostPacts.list);
 ```
 
-On the server, `ctx.params` is typed as `{ id: string }` when the path is `/posts/:id`.
+For `/posts/:id`, server `ctx.params` has type `{ id: string }`.
 
 ## Query parameters
 
-Add a `query` schema to make query parameters type-safe on both server and client. If any field in the schema is required, TypeScript will require the `query` option at the call site:
+Add a `query` schema to type query parameters. Required schema fields make the client's `query` option required:
 
 ```ts
 const list = {
@@ -158,13 +156,13 @@ await request(PostPacts.list, { query: { sort: "createdAt" } });
 
 ## Undeclared request data
 
-A pact describes the request body and the query string. Neither is handed to your middleware or handlers unless the pact declares it.
+Handlers and middleware receive only declared request data:
 
 - A route with no `query` schema gets `ctx.query === {}`, even if the client sent query parameters.
 - A route with a `query` schema gets only the keys that schema declares — extras are stripped by validation.
 - A route with no `request` schema gets `ctx.body === undefined`, even if the client sent a payload.
 
-So a body or query the pact never declared cannot reach your code by accident. Path parameters work differently — they come from the path string rather than a schema, so `ctx.params` holds the router's match, percent-decoded and typed `string`. When you deliberately need the raw request, the framework object is still on the context — `ctx.req` for Express, `ctx.c` for Hono.
+Path parameters come from the route path and are percent-decoded strings. For raw input, use `ctx.req` (Express) or `ctx.c` (Hono).
 
 ## Validation errors
 
@@ -174,35 +172,3 @@ So a body or query the pact never declared cannot reach your code by accident. P
 | `ResponseValidationError` | 500    | Response body fails schema validation         |
 
 Both extend `ValidationError` and expose a `cause` property with the Standard Schema issues array.
-
-## Type reference
-
-| Type                            | Description                                                                                          |
-| ------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `AnyPact`                       | `Record<string, AnyPactRoute>` — a map of named route definitions                                   |
-| `AnyPactRoute`                  | Widened route type — `HttpPactRoute<...> \| SsePactRoute<...>`                                       |
-| `PactRoute<TPath, TMethod>`     | A single route — the union of `HttpPactRoute` and `SsePactRoute`                                     |
-| `HttpPactRoute<TPath, TMethod>` | A standard route: `response` required (a `ResponseSchemaMap`), no `events`                           |
-| `SsePactRoute<TPath, TMethod>`  | An SSE route (`sse: true`): `events` required, no `response`; `TMethod` is an `SseMethod`             |
-| `ResponseSchemaMap`             | `{ [status: number]: StandardSchemaObject \| null }` — per-status response schemas (`null` = no body) |
-| `BaseRouteValidation`           | The shared optional schemas (`request`, `query`) every route may declare                             |
-| `HttpMethod`                    | `"get" \| "post" \| "patch" \| "put" \| "delete"`                                                   |
-| `SseMethod`                     | `"get" \| "post"` — the methods an SSE route may use                                                 |
-| `BuiltRouter`                   | The result of calling `.routes()` on a `RouterBuilder` — passed to `toExpressRouter` / `toHonoRouter` |
-| `FinalizedRoute`                | The result of calling `.handler()` on a `RouteBuilder`                                               |
-| `MiddlewareContext`             | Context object passed to `.use()` callbacks — includes `params`, `query`, `body`, `extensions`, plus framework properties |
-| `MiddlewareRequirementsContext` | Context type used by `defineMiddleware` — narrows `extensions`, `params`, `query`, and `body` based on declared requirements |
-| `HandlerContext`                | Context object passed to `.handler()` callbacks — same shape as `MiddlewareContext`, plus `sendEvent` (typed to the `events` schema) when `sse: true` |
-| `RouteHandlerResult<TPact>`     | Return type of a handler — a `{ status; body }` discriminated union over the declared statuses (`body` optional for `null` statuses); `void` for SSE routes |
-| `RouteRequest<TPact>`           | Inferred output type of the request schema — `undefined` if the pact has no `request` schema        |
-| `RouteParams<TPact>`            | Inferred path parameter record — `{}` if the path has no `:param` segments                          |
-| `RouteQuery<TPact>`             | Inferred output type of the query schema — `{}` if the pact has no `query` schema                   |
-| `RouteResponse<TPact>`          | Union of every status's inferred body type (`undefined` for `null` statuses)                        |
-| `RouteEvent<TPact>`             | Inferred output type of the `events` schema for SSE routes — `never` otherwise                       |
-| `RouteClientResult<TPact>`      | The client's return type — a `{ status; body }` discriminated union over the declared statuses      |
-| `ExtractParams<TPath>`          | Extracts parameter names from a path string                                                          |
-| `ExpectedParams<TPath>`         | Maps extracted param names to `string` values                                                        |
-| `RouteOptions<TRoute>`          | Inferred call-site options (`params`, `payload`, `query`) for the client                             |
-| `ValidationError`               | Base class for all validation errors — has `status` and `cause: StandardSchemaV1.Issue[]`            |
-| `RequestValidationError`        | Extends `ValidationError` — thrown on bad request body or query (400)                               |
-| `ResponseValidationError`       | Extends `ValidationError` — thrown on bad response body (500)                                       |
