@@ -147,6 +147,28 @@ const GetAndPatchUserPacts = definePact({
 
 const sseOptions = { onStreamError: () => {} };
 
+const Timestamp = z
+  .union([z.date(), z.iso.datetime()])
+  .transform((value) =>
+    typeof value === "string" ? value : value.toISOString(),
+  );
+
+const TransformPacts = definePact({
+  get: {
+    path: "/runs/:id",
+    method: "get",
+    response: { 200: z.object({ startedAt: Timestamp }) },
+  },
+  stream: {
+    path: "/runs/:id/events",
+    method: "get",
+    sse: true,
+    events: z.object({ at: Timestamp }),
+  },
+});
+
+const AT = new Date("2026-11-03T10:00:00.000Z");
+
 // ---------------------------------------------------------------------------
 // Test helpers
 // ---------------------------------------------------------------------------
@@ -203,6 +225,19 @@ describe("toExpressRouter - HTTP requests", () => {
     );
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ name: "user" });
+  });
+
+  it("sends the output of a transforming response schema", async () => {
+    const built = createRouter(TransformPacts).routes({
+      get: (route) =>
+        route.handler(() => ({ status: 200, body: { startedAt: AT } })),
+      stream: (route) => route.handler(() => {}),
+    });
+
+    const res = await supertest(
+      makeApp(toExpressRouter(built, sseOptions)),
+    ).get("/runs/1");
+    expect(res.body).toEqual({ startedAt: AT.toISOString() });
   });
 
   it("responds with a non-200 status defined in the response map", async () => {
@@ -1067,6 +1102,22 @@ describe("toExpressRouter - SSE", () => {
     ).get("/stream/1");
     expect(res.status).toBe(200);
     expect(res.headers["content-type"]).toContain("text/event-stream");
+  });
+
+  it("sends the output of a transforming events schema", async () => {
+    const built = createRouter(TransformPacts).routes({
+      get: (route) =>
+        route.handler(() => ({ status: 200, body: { startedAt: AT } })),
+      stream: (route) =>
+        route.handler(async ({ sendEvent }) => {
+          await sendEvent({ at: AT });
+        }),
+    });
+
+    const res = await supertest(
+      makeApp(toExpressRouter(built, sseOptions)),
+    ).get("/runs/1/events");
+    expect(res.text).toContain(`data: {"at":"${AT.toISOString()}"}`);
   });
 
   it("serializes and validates an event through the discriminated union schema", async () => {

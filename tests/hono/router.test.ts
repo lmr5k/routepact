@@ -22,6 +22,30 @@ const SseEventSchema = z.discriminatedUnion("type", [
 
 const sseOptions = { onStreamError: () => {} };
 
+const Timestamp = z
+  .union([z.date(), z.iso.datetime()])
+  .transform((value) =>
+    typeof value === "string" ? value : value.toISOString(),
+  );
+
+const TransformPacts = definePact({
+  get: {
+    path: "/runs/:id",
+    method: "get",
+    response: {
+      200: z.object({ startedAt: Timestamp }),
+    },
+  },
+  stream: {
+    path: "/runs/:id/events",
+    method: "get",
+    sse: true,
+    events: z.object({ at: Timestamp }),
+  },
+});
+
+const AT = new Date("2026-11-03T10:00:00.000Z");
+
 const SsePacts = definePact({
   stream: {
     path: "/stream/:id",
@@ -184,6 +208,17 @@ describe("toHonoRouter - HTTP requests", () => {
     const res = await toHonoRouter(built).request("/users/1");
     expect(res.status).toBe(404);
     expect(await res.json()).toEqual({ error: "not found" });
+  });
+
+  it("sends the output of a transforming response schema", async () => {
+    const built = createRouter(TransformPacts).routes({
+      get: (route) =>
+        route.handler(() => ({ status: 200, body: { startedAt: AT } })),
+      stream: (route) => route.handler(() => {}),
+    });
+
+    const res = await toHonoRouter(built, sseOptions).request("/runs/1");
+    expect(await res.json()).toEqual({ startedAt: AT.toISOString() });
   });
 
   it("responds 404 for unregistered paths", async () => {
@@ -1147,6 +1182,20 @@ describe("toHonoRouter - SSE", () => {
     const res = await toHonoRouter(built, sseOptions).request("/stream/1");
     const text = await res.text();
     expect(text).toContain('data: {"type":"message","text":"hello"}');
+  });
+
+  it("sends the output of a transforming events schema", async () => {
+    const built = createRouter(TransformPacts).routes({
+      get: (route) =>
+        route.handler(() => ({ status: 200, body: { startedAt: AT } })),
+      stream: (route) =>
+        route.handler(async ({ sendEvent }) => {
+          await sendEvent({ at: AT });
+        }),
+    });
+
+    const res = await toHonoRouter(built, sseOptions).request("/runs/1/events");
+    expect(await res.text()).toContain(`data: {"at":"${AT.toISOString()}"}`);
   });
 
   it("makes params available in SSE handler", async () => {

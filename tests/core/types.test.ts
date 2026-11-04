@@ -8,6 +8,7 @@ import {
   type QueryOption,
   type RouteClientResult,
   type RouteEvent,
+  type RouteHandlerEvent,
   type RouteHandlerResult,
   type RouteOptionsRequired,
   type RouteParams,
@@ -93,6 +94,31 @@ const ssePact = definePact({
     method: "get",
     sse: true,
     events: z.object({ message: z.string() }),
+  },
+});
+
+const timestamp = z
+  .union([z.date(), z.iso.datetime()])
+  .transform((value) =>
+    typeof value === "string" ? value : value.toISOString(),
+  );
+
+const transformPact = definePact({
+  get: {
+    path: "/runs/:id",
+    method: "get",
+    response: {
+      200: z.object({
+        startedAt: timestamp,
+        note: z.string().nullable().default(null),
+      }),
+    },
+  },
+  stream: {
+    path: "/runs/:id/events",
+    method: "get",
+    sse: true,
+    events: z.object({ at: timestamp }),
   },
 });
 
@@ -218,6 +244,15 @@ describe("RouteHandlerResult", () => {
     >().toEqualTypeOf<void>();
   });
 
+  it("takes the schema's input, not its output", () => {
+    expectTypeOf<
+      RouteHandlerResult<(typeof transformPact)["get"]>
+    >().toEqualTypeOf<{
+      status: 200;
+      body: { startedAt: Date | string; note?: string | null | undefined };
+    }>();
+  });
+
   it("makes the body optional for a status declared as null", () => {
     expectTypeOf<
       RouteHandlerResult<(typeof nullStatusPact)["remove"]>
@@ -276,6 +311,21 @@ describe("RouteEvent", () => {
 
   it("is never when no events schema is defined", () => {
     expectTypeOf<RouteEvent<(typeof getPact)["get"]>>().toBeNever();
+  });
+});
+
+describe("RouteHandlerEvent", () => {
+  it("takes the input of the events schema while the client sees its output", () => {
+    expectTypeOf<
+      RouteHandlerEvent<(typeof transformPact)["stream"]>
+    >().toEqualTypeOf<{ at: Date | string }>();
+    expectTypeOf<RouteEvent<(typeof transformPact)["stream"]>>().toEqualTypeOf<{
+      at: string;
+    }>();
+  });
+
+  it("is never when no events schema is defined", () => {
+    expectTypeOf<RouteHandlerEvent<(typeof getPact)["get"]>>().toBeNever();
   });
 });
 

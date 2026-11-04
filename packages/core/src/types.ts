@@ -160,7 +160,7 @@ export type HandlerContext<
     body: RouteRequest<TRoute>;
     extensions: TExtensions;
     sendEvent: [TRoute] extends [{ sse: true }]
-      ? (data: RouteEvent<TRoute>) => void | Promise<void>
+      ? (data: RouteHandlerEvent<TRoute>) => void | Promise<void>
       : never;
   } & TFrameworkCtx
 >;
@@ -254,6 +254,12 @@ export type RouteEvent<TPact extends AnyPactRoute> = TPact extends {
   ? StandardSchemaV1.InferOutput<TPact["events"]>
   : never;
 
+export type RouteHandlerEvent<TPact extends AnyPactRoute> = TPact extends {
+  events: StandardSchemaObject;
+}
+  ? StandardSchemaV1.InferInput<TPact["events"]>
+  : never;
+
 export type RouteHandlerResult<TPact extends AnyPactRoute> = TPact extends {
   sse: true;
 }
@@ -265,7 +271,7 @@ export type RouteHandlerResult<TPact extends AnyPactRoute> = TPact extends {
           number]: TPact["response"][Status] extends StandardSchemaObject
           ? {
               status: Status;
-              body: StandardSchemaV1.InferOutput<TPact["response"][Status]>;
+              body: StandardSchemaV1.InferInput<TPact["response"][Status]>;
             }
           : { status: Status; body?: undefined };
       }[keyof TPact["response"] & number]

@@ -21,6 +21,8 @@ Pacts use object schemas from any [Standard Schema](https://standardschema.dev/)
 
 HTTP routes declare a `response` schema for each status. Narrow on `status` to access its typed `body`; use `null` for a bodyless status. Client `defaultResponses` cover statuses shared across routes.
 
+Handlers return what a response or event schema accepts, clients receive what it produces. A schema that transforms, say a `Date` into an ISO string, takes the `Date` in the handler and gives the client the string. `z.coerce` and `z.preprocess` accept anything, so the handler may return anything there.
+
 Undeclared query parameters and request bodies do not reach handlers. Path parameters come from the route path. The raw request remains available through `ctx.req` or `ctx.c`.
 
 SSE routes use `sse: true` and an `events` schema. Handlers send validated events with `sendEvent`; clients subscribe with `client.stream(...)`.
