@@ -2,7 +2,15 @@
 
 All four packages (`@routepact/core`, `@routepact/client`, `@routepact/express`, `@routepact/hono`) are versioned and released **in lockstep** — every release publishes a new version of all four. Their sibling `@routepact/core` dependency is automatically pinned to the matching version, so adapter@`X.Y.Z` is guaranteed to resolve core@`X.Y.Z`.
 
-Releases are driven by pushing a `vX.Y.Z` git tag; GitLab CI does the rest.
+Releases are driven by pushing a `vX.Y.Z` git tag; GitHub Actions does the rest.
+
+## One-time setup
+
+For each of the four packages on npmjs.com → *Settings → Trusted Publisher → GitHub Actions*:
+
+- Organization or user: `lmr5k`
+- Repository: `routepact`
+- Workflow filename: `ci.yml`
 
 ## Cutting a release
 
@@ -27,12 +35,12 @@ Then push:
 git push --follow-tags
 ```
 
-GitLab CI sees the tag, runs the test suite, builds all workspaces, and publishes all four packages — `core` first, then the adapters — with provenance attached automatically via trusted publishing.
+GitHub Actions sees the tag, runs the test suite, builds all workspaces, and publishes all four packages — `core` first, then the adapters — with provenance attached automatically via trusted publishing.
 
 ## Notes
 
 - The publish job re-checks that the tag version matches every package's `package.json` version before publishing anything; mismatch fails the job immediately.
 - `prepublishOnly` in each package rebuilds `dist/` if someone publishes by hand — `dist/` can't go stale.
-- The publish loop is idempotent: it skips any package already published at the target version. If a publish run fails partway, just re-run the pipeline (GitLab → *Pipelines → Retry*) — already-published packages are skipped, missing ones get published.
+- The publish loop is idempotent: it skips any package already published at the target version. If a publish run fails partway, just re-run the failed jobs of the workflow run — already-published packages are skipped, missing ones get published.
 - To redo a release under a *new* version, delete the tag (`git tag -d v<version>` + `git push --delete origin v<version>`), fix, and cut a new one.
-- Trusted publishing requires npm CLI ≥ 11.5; the pipeline runs on `node:24-alpine` which ships with npm 11.
+- Trusted publishing requires npm CLI ≥ 11.5; the publish job updates npm to the latest version before publishing.

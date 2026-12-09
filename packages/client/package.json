@@ -3,7 +3,11 @@
   "version": "0.6.0",
   "description": "Type-safe HTTP client for route pacts - validates responses against schemas",
   "type": "module",
-  "repository": "gitlab:mr5k/routepact",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lmr5k/routepact.git",
+    "directory": "packages/client"
+  },
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {

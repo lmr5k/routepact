@@ -5,7 +5,8 @@
   "type": "module",
   "repository": {
     "type": "git",
-    "url": "git+https://gitlab.com/mr5k/routepact.git"
+    "url": "git+https://github.com/lmr5k/routepact.git",
+    "directory": "packages/core"
   },
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",

@@ -3,7 +3,11 @@
   "version": "0.6.0",
   "description": "Express adapter for type-safe route pacts - endpoint builders, request/response validation middleware, and router setup",
   "type": "module",
-  "repository": "gitlab:mr5k/routepact",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lmr5k/routepact.git",
+    "directory": "packages/express"
+  },
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
