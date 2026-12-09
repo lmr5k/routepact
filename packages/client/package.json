@@ -1,6 +1,6 @@
 {
   "name": "@routepact/client",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "Type-safe HTTP client for route pacts - validates responses against schemas",
   "type": "module",
   "repository": {
@@ -29,7 +29,7 @@
     "node": ">=18"
   },
   "dependencies": {
-    "@routepact/core": "^0.6.0"
+    "@routepact/core": "^0.6.1"
   },
   "publishConfig": {
     "access": "public"
