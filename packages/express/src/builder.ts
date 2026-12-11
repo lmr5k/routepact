@@ -4,6 +4,7 @@ import {
   type MiddlewareRequirementsContext,
   type RequiredBody,
   type RequiredExtensions,
+  type RequiredMeta,
   type RequiredParams,
   type RequiredQuery,
   RouterBuilder,
@@ -28,7 +29,8 @@ export function defineMiddleware<
       RequiredExtensions<TRequirements>,
       RequiredParams<TRequirements>,
       RequiredQuery<TRequirements>,
-      RequiredBody<TRequirements>
+      RequiredBody<TRequirements>,
+      RequiredMeta<TRequirements>
     >,
   ) => TAdds | Promise<TAdds>,
 ): (
@@ -37,7 +39,8 @@ export function defineMiddleware<
     RequiredExtensions<TRequirements>,
     RequiredParams<TRequirements>,
     RequiredQuery<TRequirements>,
-    RequiredBody<TRequirements>
+    RequiredBody<TRequirements>,
+    RequiredMeta<TRequirements>
   >,
 ) => TAdds | Promise<TAdds> {
   return fn;

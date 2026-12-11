@@ -3,6 +3,7 @@ import {
   exhaustiveGuard,
   type HttpMethod,
   prepareRoutes,
+  type RouteInfo,
   type RouterOptions,
   resolveInput,
   resolveResponse,
@@ -38,6 +39,18 @@ function registerHttpMethod(
   }
 }
 
+/**
+ * The routepact route this request matched, for native middleware.
+ * `undefined` outside a routepact route, e.g. in middleware registered on the app.
+ */
+export function getRoute<TMeta = unknown>(
+  req: express.Request,
+): RouteInfo<TMeta> | undefined {
+  return (req as RoutePactRequest)._routepact?.route as
+    | RouteInfo<TMeta>
+    | undefined;
+}
+
 function scalarParams(req: RoutePactRequest): Record<string, string> {
   return Object.fromEntries(
     Object.entries(req.params).filter(
@@ -57,11 +70,21 @@ export function toExpressRouter(
     for (const {
       route,
       method,
+      info,
       routerMiddlewares,
       routeMiddlewares,
       handler,
     } of prepareRoutes(built, options)) {
       try {
+        const routeMiddleware: express.RequestHandler = (
+          req: RoutePactRequest,
+          _res,
+          next,
+        ) => {
+          req._routepact = { ...req._routepact, route: info };
+          next();
+        };
+
         const validationMiddleware: express.RequestHandler = async (
           req: RoutePactRequest,
           _res,
@@ -100,6 +123,7 @@ export function toExpressRouter(
                   params: scalarParams(req),
                   query: req._routepact?.query ?? {},
                   body: req._routepact?.body,
+                  route: info,
                   req,
                   res,
                   next,
@@ -128,6 +152,7 @@ export function toExpressRouter(
             router,
             route.path,
             method,
+            routeMiddleware,
             ...beforeValidation,
             validationMiddleware,
             ...afterValidation,
@@ -148,6 +173,7 @@ export function toExpressRouter(
                   query: req._routepact?.query ?? {},
                   body: req._routepact?.body,
                   extensions: req._routepact?.extensions ?? {},
+                  route: info,
                   sendEvent,
                   req,
                   res,
@@ -173,6 +199,7 @@ export function toExpressRouter(
             router,
             route.path,
             method,
+            routeMiddleware,
             ...beforeValidation,
             validationMiddleware,
             ...afterValidation,
@@ -183,6 +210,7 @@ export function toExpressRouter(
                   query: req._routepact?.query ?? {},
                   body: req._routepact?.body,
                   extensions: req._routepact?.extensions ?? {},
+                  route: info,
                   req,
                   res,
                   next,

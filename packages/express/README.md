@@ -142,6 +142,7 @@ route.handler(async ({ sendEvent, req }) => {
 | `query`      | inferred from `query` schema | Validated query parameters. `{}` if the pact has no `query` schema — undeclared params are not passed through. |
 | `body`       | inferred from `request` schema | Parsed and validated request body. `undefined` if the pact has no `request` schema. |
 | `extensions` | merged middleware returns    | Typed object with all additions returned by upstream middleware. `{}` if none.     |
+| `route`      | `{ key, path, method, description, meta }` | The route this request matched. See [The matched route](#the-matched-route-ctxroute). |
 | `req`        | `RoutePactRequest`           | Raw Express request — use for headers, cookies, IP, etc.                           |
 | `res`        | `Response`                   | Express response object.                                                           |
 | `next`       | `NextFunction`               | Express next function — use to forward errors to your error handler.               |
@@ -200,6 +201,35 @@ route
   }))
 ```
 
+### The matched route (`ctx.route`)
+
+Middleware and handlers receive the route the request matched as `ctx.route`:
+
+| Property      | Description                                                            |
+| ------------- | ---------------------------------------------------------------------- |
+| `key`         | The route's key in the pact, e.g. `"getById"`                          |
+| `path`        | The pact path, e.g. `"/posts/:id"`, without the prefix the router is mounted under |
+| `method`      | The pact method, lowercase                                             |
+| `description` | The route's `description`, or `undefined`                              |
+| `meta`        | The route's `meta`, typed from the pact                                |
+
+In route-level middleware and handlers, `route.meta` has the type of that route's `meta`. In router-level middleware, `route` is a union over the pact's routes; narrow on `route.key` to get one route's types.
+
+```ts
+type OperatorMeta = { operatorAccess: "none" | "read" | "configure" };
+const defineCustomerPact = createPactDefinition<OperatorMeta>();
+
+createRouter(UserPacts) // defined with defineCustomerPact
+  .use(({ route, req }) => {
+    if (route.meta.operatorAccess === "none" && isOperator(req)) {
+      throw new Error("Forbidden");
+    }
+  })
+  .routes({ ... });
+```
+
+Express answers `HEAD` with the `GET` route, so a `HEAD` request sees the `GET` route here. Native middleware reads the route with [`getRoute`](#reading-the-matched-route).
+
 ### `defineMiddleware`
 
 Define reusable middleware with typed Express context:
@@ -236,7 +266,7 @@ defineMiddleware<TAdds, TRequirements>(fn)
 | Parameter | Default | Description |
 | --- | --- | --- |
 | `TAdds` | `void` | Object added to `extensions`, or `void` for guards that add nothing |
-| `TRequirements` | `{}` | Config object with optional `extensions` (shape `extensions` must have), `params` (path params that must be present), `query` (shape the query must have), and/or `body` (shape the request body must have) |
+| `TRequirements` | `{}` | Config object with optional `extensions` (shape `extensions` must have), `params` (path params that must be present), `query` (shape the query must have), `body` (shape the request body must have), and/or `meta` (shape the route's `meta` must have) |
 
 **Guard that requires a prior extension and a specific path param:**
 
@@ -289,6 +319,25 @@ createRouter(OrgPacts).routes({
 });
 ```
 
+**Guard that reads the route's `meta`:**
+
+```ts
+// Only usable on routes whose meta has operatorAccess
+const requireOperatorAccess = defineMiddleware<void, { meta: OperatorMeta }>(
+  ({ route, req }) => {
+    if (route.meta.operatorAccess === "none" && isOperator(req)) {
+      throw new Error("Forbidden");
+    }
+  }
+);
+
+createRouter(UserPacts)
+  .use(requireOperatorAccess) // TypeScript enforces: every route has OperatorMeta ✓
+  .routes({ ... });
+```
+
+On a router, the requirement applies to every route of the pact; on a route, to that route.
+
 TypeScript rejects middleware whose requirements are not met.
 
 ### Native Express middleware (`.useNative()`)
@@ -313,6 +362,24 @@ route
     status: 200,
     body: { id: req.headers["x-injected"] as string, title: "Hello" },
   }))
+```
+
+#### Reading the matched route
+
+Native middleware gets the matched route from `getRoute`. It returns `undefined` outside a routepact route, e.g. in middleware registered on the app before the router. The type argument types `meta` and is not checked.
+
+```ts
+import { getRoute } from "@routepact/express";
+import type { RequestHandler } from "express";
+
+const requireReadAccess: RequestHandler = (req, res, next) => {
+  const route = getRoute<OperatorMeta>(req);
+  if (route?.meta.operatorAccess === "none") {
+    res.status(403).end();
+    return;
+  }
+  next();
+};
 ```
 
 ## Controller pattern

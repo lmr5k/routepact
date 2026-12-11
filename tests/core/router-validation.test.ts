@@ -241,3 +241,19 @@ describe("pact validation - reporting", () => {
     }
   });
 });
+
+describe("pact validation - annotations", () => {
+  it("rejects a description that is not a string", () => {
+    expectRejected(
+      {
+        a: {
+          method: "get",
+          path: "/a",
+          description: 42,
+          response: { 200: schema },
+        },
+      },
+      'route "a": description must be a string',
+    );
+  });
+});

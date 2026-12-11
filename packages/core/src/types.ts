@@ -28,30 +28,38 @@ export type BaseRouteValidation = {
   query?: StandardSchemaObject;
 };
 
+export type RouteAnnotations = {
+  description?: string;
+  /** Consumer-defined data. Use `createPactDefinition` to type and require it. */
+  meta?: unknown;
+};
+
 // A standard request/response route must declare its responses (use a `null`
 // entry for a status that carries no body). It cannot declare SSE `events`.
 export type HttpPactRoute<
   TPath extends string,
   TMethod extends HttpMethod,
-> = BaseRouteValidation & {
-  path: TPath;
-  method: TMethod;
-  sse?: false;
-  response: ResponseSchemaMap;
-  events?: never;
-};
+> = BaseRouteValidation &
+  RouteAnnotations & {
+    path: TPath;
+    method: TMethod;
+    sse?: false;
+    response: ResponseSchemaMap;
+    events?: never;
+  };
 
 // An SSE route must declare its `events` schema and cannot declare `response`.
 export type SsePactRoute<
   TPath extends string,
   TMethod extends SseMethod,
-> = BaseRouteValidation & {
-  path: TPath;
-  method: TMethod;
-  sse: true;
-  events: StandardSchemaObject;
-  response?: never;
-};
+> = BaseRouteValidation &
+  RouteAnnotations & {
+    path: TPath;
+    method: TMethod;
+    sse: true;
+    events: StandardSchemaObject;
+    response?: never;
+  };
 
 export type PactRoute<TPath extends string, TMethod extends HttpMethod> =
   | HttpPactRoute<TPath, TMethod>
@@ -63,6 +71,49 @@ export type AnyPactRoute = PactRoute<string, HttpMethod>;
 
 export type AnyPact = Record<string, AnyPactRoute>;
 
+export type PactWithMeta<TMeta> = Record<
+  string,
+  AnyPactRoute & { meta: TMeta }
+>;
+
+// --- Matched route ----------------------------------------------------------
+
+export type RouteMeta<TRoute extends AnyPactRoute> = TRoute extends {
+  meta: infer Meta;
+}
+  ? Meta
+  : TRoute extends { meta?: infer Meta }
+    ? Meta | undefined
+    : undefined;
+
+/** The route a request matched, as middleware and handlers see it. */
+export type RouteInfo<TMeta = unknown> = {
+  /** The route's key in its pact */
+  key: string;
+  /** The pact path, without any prefix the router is mounted under */
+  path: string;
+  method: HttpMethod;
+  description: string | undefined;
+  meta: TMeta;
+};
+
+export type PactRouteInfo<
+  TRoute extends AnyPactRoute,
+  TKey extends string = string,
+> = TRoute extends AnyPactRoute
+  ? {
+      key: TKey;
+      path: TRoute["path"];
+      method: TRoute["method"];
+      description: string | undefined;
+      meta: RouteMeta<TRoute>;
+    }
+  : never;
+
+export type PactRoutesInfo<TPact extends AnyPact> = {
+  [K in keyof TPact & string]: PactRouteInfo<TPact[K], K>;
+}[keyof TPact & string];
+
 // --- Builder type defintions --------------------------------------------------------
 
 export type MiddlewareRequirements = {
@@ -70,6 +121,7 @@ export type MiddlewareRequirements = {
   params?: Record<string, string>;
   query?: Record<string, unknown>;
   body?: Record<string, unknown>;
+  meta?: unknown;
 };
 
 export type RequiredExtensions<T extends MiddlewareRequirements> = T extends {
@@ -96,18 +148,26 @@ export type RequiredBody<T extends MiddlewareRequirements> = T extends {
   ? Body
   : unknown;
 
+export type RequiredMeta<T extends MiddlewareRequirements> = T extends {
+  meta: infer Meta;
+}
+  ? Meta
+  : unknown;
+
 export type MiddlewareRequirementsContext<
   TFrameworkContext,
   TRequiredExtensions extends Record<string, unknown>,
   TRequiredParams extends Record<string, string>,
   TRequiredQuery extends Record<string, unknown>,
   TRequiredBody extends Record<string, unknown> | unknown = unknown,
+  TRequiredMeta = unknown,
 > = Prettify<
   {
     extensions: TRequiredExtensions;
     params: TRequiredParams;
     query: TRequiredQuery;
     body: TRequiredBody;
+    route: RouteInfo<TRequiredMeta>;
   } & TFrameworkContext
 >;
 
@@ -115,12 +175,14 @@ export type MiddlewareContext<
   TFrameworkContext,
   TExtension extends Record<string, unknown> = Record<string, unknown>,
   TRoute extends AnyPactRoute = AnyPactRoute,
+  TRouteInfo = PactRouteInfo<TRoute>,
 > = Prettify<
   {
     extensions: TExtension;
     params: RouteParams<TRoute>;
     query: RouteQuery<TRoute>;
     body: RouteRequest<TRoute>;
+    route: TRouteInfo;
   } & TFrameworkContext
 >;
 
@@ -153,12 +215,14 @@ export type HandlerContext<
   TRoute extends AnyPactRoute,
   TExtensions extends Record<string, unknown>,
   TFrameworkCtx,
+  TKey extends string = string,
 > = Prettify<
   {
     params: RouteParams<TRoute>;
     query: RouteQuery<TRoute>;
     body: RouteRequest<TRoute>;
     extensions: TExtensions;
+    route: PactRouteInfo<TRoute, TKey>;
     sendEvent: [TRoute] extends [{ sse: true }]
       ? (data: RouteHandlerEvent<TRoute>) => void | Promise<void>
       : never;

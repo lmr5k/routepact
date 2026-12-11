@@ -1,4 +1,4 @@
-import type { AnyPactRoute, HandlerContext } from "@routepact/core";
+import type { AnyPactRoute, HandlerContext, RouteInfo } from "@routepact/core";
 import type { NextFunction, Request, Response } from "express";
 
 // --- Express-specific request/response types -------------------------------------------
@@ -14,6 +14,7 @@ export interface RoutePactRequest extends Request {
     body?: unknown;
     query?: Record<string, unknown>;
     extensions?: Record<string, unknown>;
+    route?: RouteInfo;
   };
 }
 

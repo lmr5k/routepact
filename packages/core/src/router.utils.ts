@@ -12,6 +12,7 @@ import {
   type BuiltRouter,
   HTTP_METHODS,
   type HttpMethod,
+  type RouteInfo,
   SSE_METHODS,
 } from "./types.js";
 import {
@@ -74,6 +75,13 @@ function collectRouteIssues(key: string, route: AnyPactRoute): string[] {
         ),
       );
     }
+  }
+
+  if (
+    route.description !== undefined &&
+    typeof route.description !== "string"
+  ) {
+    issues.push(at("description must be a string"));
   }
 
   if (route.request !== undefined && method && !BODY_METHODS_SET.has(method)) {
@@ -149,6 +157,8 @@ export interface PreparedRoute<
   key: string;
   route: AnyPactRoute;
   method: HttpMethod;
+  /** What middleware and handlers receive as `ctx.route` */
+  info: RouteInfo;
   /** Registered on the router, run before any validation */
   routerMiddlewares: PreparedMiddlewares<TFrameworkContext, TNativeMiddleware>;
   /**
@@ -214,6 +224,13 @@ export function prepareRoutes<
       key,
       route,
       method,
+      info: Object.freeze({
+        key,
+        path: route.path,
+        method,
+        description: route.description,
+        meta: route.meta,
+      }),
       routerMiddlewares: built.middlewares as PreparedMiddlewares<
         TFrameworkContext,
         TNativeMiddleware
