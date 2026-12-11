@@ -4,12 +4,18 @@ import {
   type HttpMethod,
   prepareRoutes,
   RequestValidationError,
+  type RouteInfo,
   type RouterOptions,
   resolveInput,
   resolveResponse,
   validateResponse,
 } from "@routepact/core";
-import { Hono, type HonoRequest, type MiddlewareHandler } from "hono";
+import {
+  type Context,
+  Hono,
+  type HonoRequest,
+  type MiddlewareHandler,
+} from "hono";
 import { every } from "hono/combine";
 import { streamSSE } from "hono/streaming";
 import type { ContentfulStatusCode, StatusCode } from "hono/utils/http-status";
@@ -18,6 +24,17 @@ import type { HonoFrameworkContext } from "./types.js";
 const ROUTEPACT_QUERY = "routepact_query";
 const ROUTEPACT_BODY = "routepact_body";
 const ROUTEPACT_EXTENSIONS = "routepact_extensions";
+const ROUTEPACT_ROUTE = "routepact_route";
+
+/**
+ * The routepact route this request matched, for native middleware.
+ * `undefined` outside a routepact route, e.g. in middleware registered on the app.
+ */
+export function getRoute<TMeta = unknown>(
+  c: Context,
+): RouteInfo<TMeta> | undefined {
+  return c.get(ROUTEPACT_ROUTE);
+}
 
 function collapseSingleValues(req: HonoRequest): Record<string, unknown> {
   return Object.fromEntries(
@@ -66,11 +83,17 @@ export function toHonoRouter(
     for (const {
       route,
       method,
+      info,
       routerMiddlewares,
       routeMiddlewares,
       handler,
     } of prepareRoutes(built, options)) {
       try {
+        const routeMiddleware: MiddlewareHandler = async (c, next) => {
+          c.set(ROUTEPACT_ROUTE, info);
+          await next();
+        };
+
         const validationMiddleware: MiddlewareHandler = async (c, next) => {
           const { query, body } = await resolveInput(route, {
             query: collapseSingleValues(c.req),
@@ -107,6 +130,7 @@ export function toHonoRouter(
                 query:
                   (c.get(ROUTEPACT_QUERY) as Record<string, unknown>) ?? {},
                 body: c.get(ROUTEPACT_BODY),
+                route: info,
                 c,
                 // biome-ignore lint/suspicious/noExplicitAny: route type is erased in FinalizedRoute
               } as any);
@@ -127,6 +151,7 @@ export function toHonoRouter(
             app,
             route.path,
             method,
+            routeMiddleware,
             every(...beforeValidation),
             validationMiddleware,
             every(...afterValidation),
@@ -144,6 +169,7 @@ export function toHonoRouter(
                     query: c.get(ROUTEPACT_QUERY) ?? {},
                     body: c.get(ROUTEPACT_BODY),
                     extensions: c.get(ROUTEPACT_EXTENSIONS) ?? {},
+                    route: info,
                     sendEvent,
                     c,
                     // biome-ignore lint/suspicious/noExplicitAny: framework ctx cast
@@ -160,6 +186,7 @@ export function toHonoRouter(
             app,
             route.path,
             method,
+            routeMiddleware,
             every(...beforeValidation),
             validationMiddleware,
             every(...afterValidation),
@@ -169,6 +196,7 @@ export function toHonoRouter(
                 query: c.get(ROUTEPACT_QUERY) ?? {},
                 body: c.get(ROUTEPACT_BODY),
                 extensions: c.get(ROUTEPACT_EXTENSIONS) ?? {},
+                route: info,
                 c,
                 // biome-ignore lint/suspicious/noExplicitAny: framework ctx cast
               } as any);

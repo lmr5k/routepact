@@ -16,7 +16,7 @@ npm install zod
 
 ## Defining a pact
 
-Pass named routes to `definePact`. Each route has a `path`, `method`, and schemas. HTTP routes require a `response` map; SSE routes require `events` instead. `request` and `query` are optional.
+Pass named routes to `definePact`. Each route has a `path`, `method`, and schemas. HTTP routes require a `response` map; SSE routes require `events` instead. `request` and `query` are optional, and so are [`description` and `meta`](#description-and-meta).
 
 ```ts
 import { definePact } from "@routepact/core";
@@ -66,6 +66,51 @@ export const PostPacts = definePact({
   },
 });
 ```
+
+## Description and `meta`
+
+A route can carry a plain-text `description` and a `meta` field for your own data. Neither affects validation. Both reach middleware and handlers as `ctx.route`.
+
+```ts
+export const PostPacts = definePact({
+  list: {
+    method: "get",
+    path: "/posts",
+    description: "Lists published posts",
+    meta: { cache: "public" },
+    response: { 200: PostList },
+  },
+});
+```
+
+In `definePact`, `meta` is optional and typed as whatever you write. To give every route of a pact the same required `meta` shape, create a pact definer with `createPactDefinition`:
+
+```ts
+import { createPactDefinition } from "@routepact/core";
+
+type OperatorMeta = { operatorAccess: "none" | "read" | "configure" };
+
+export const defineCustomerPact = createPactDefinition<OperatorMeta>();
+
+export const UserPacts = defineCustomerPact({
+  list: {
+    method: "get",
+    path: "/users",
+    meta: { operatorAccess: "read" },
+    response: { 200: UserList },
+  },
+  remove: {
+    method: "delete",
+    path: "/users/:id",
+    // TypeScript error: meta is missing
+    response: { 204: null },
+  },
+});
+```
+
+TypeScript rejects a route without `meta` or with a `meta` of the wrong shape, at the route that is wrong. `PactWithMeta<TMeta>` is the type of such a pact.
+
+See the adapter READMEs for reading `ctx.route` in middleware.
 
 ## Validation schemas
 

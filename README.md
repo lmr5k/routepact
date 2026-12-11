@@ -27,6 +27,8 @@ Undeclared query parameters and request bodies do not reach handlers. Path param
 
 SSE routes use `sse: true` and an `events` schema. Handlers send validated events with `sendEvent`; clients subscribe with `client.stream(...)`.
 
+Routes can carry a `description` and a `meta` field for your own data, such as the access level a route needs. `createPactDefinition` makes a typed `meta` required on every route of a pact. Middleware and handlers see the matched route, including its `meta`, as `ctx.route`; native middleware reads it with `getRoute`.
+
 ## Installation
 
 ```bash

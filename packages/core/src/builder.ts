@@ -6,8 +6,11 @@ import type {
   BuiltRouter,
   FinalizedRoute,
   HandlerContext,
+  InternalMiddlewareHandler,
   MiddlewareContext,
   NativeMiddlewareHandler,
+  PactRouteInfo,
+  PactRoutesInfo,
   RouteHandlerResult,
 } from "./types.js";
 
@@ -16,6 +19,7 @@ export class RouteBuilder<
   TExtension extends Record<string, unknown>,
   TFrameworkContext extends object,
   TNativeMiddleware,
+  TKey extends string = string,
 > {
   _middlewares: AnyMiddlewareHandler<
     TFrameworkContext,
@@ -26,43 +30,76 @@ export class RouteBuilder<
 
   use<TAdds extends object>(
     fn: (
-      ctx: MiddlewareContext<TFrameworkContext, TExtension, TRoute>,
+      ctx: MiddlewareContext<
+        TFrameworkContext,
+        TExtension,
+        TRoute,
+        PactRouteInfo<TRoute, TKey>
+      >,
     ) => TAdds | Promise<TAdds>,
   ): RouteBuilder<
     TRoute,
     Merge<TExtension, TAdds>,
     TFrameworkContext,
-    TNativeMiddleware
+    TNativeMiddleware,
+    TKey
   >;
 
   use(
     fn: (
-      ctx: MiddlewareContext<TFrameworkContext, TExtension, TRoute>,
+      ctx: MiddlewareContext<
+        TFrameworkContext,
+        TExtension,
+        TRoute,
+        PactRouteInfo<TRoute, TKey>
+      >,
     ) => void | Promise<void>,
-  ): RouteBuilder<TRoute, TExtension, TFrameworkContext, TNativeMiddleware>;
+  ): RouteBuilder<
+    TRoute,
+    TExtension,
+    TFrameworkContext,
+    TNativeMiddleware,
+    TKey
+  >;
 
   use<TAdds extends object | never>(
     fn: (
-      ctx: MiddlewareContext<TFrameworkContext, TExtension, TRoute>,
+      ctx: MiddlewareContext<
+        TFrameworkContext,
+        TExtension,
+        TRoute,
+        PactRouteInfo<TRoute, TKey>
+      >,
     ) => void | Promise<void> | TAdds | Promise<TAdds>,
   ): RouteBuilder<
     TRoute,
     Merge<TExtension, TAdds>,
     TFrameworkContext,
-    TNativeMiddleware
+    TNativeMiddleware,
+    TKey
   > {
-    this._middlewares.push({ type: "internal", fn });
+    this._middlewares.push({
+      type: "internal",
+      fn,
+    } as InternalMiddlewareHandler<TFrameworkContext, TExtension, TRoute>);
     return this as RouteBuilder<
       TRoute,
       Merge<TExtension, TAdds>,
       TFrameworkContext,
-      TNativeMiddleware
+      TNativeMiddleware,
+      TKey
     >;
   }
 
   useNative(
     fn: TNativeMiddleware,
-  ): RouteBuilder<TRoute, TExtension, TFrameworkContext, TNativeMiddleware> {
+  ): RouteBuilder<
+    TRoute,
+    TExtension,
+    TFrameworkContext,
+    TNativeMiddleware,
+    TKey
+  > {
     this._middlewares.push({
       type: "native",
       fn,
@@ -72,7 +109,7 @@ export class RouteBuilder<
 
   handler(
     fn: (
-      ctx: HandlerContext<TRoute, TExtension, TFrameworkContext>,
+      ctx: HandlerContext<TRoute, TExtension, TFrameworkContext, TKey>,
     ) => RouteHandlerResult<TRoute> | Promise<RouteHandlerResult<TRoute>>,
   ): FinalizedRoute<TFrameworkContext, TNativeMiddleware, TExtension> {
     return { _middlewares: this._middlewares, _handler: fn };
@@ -98,7 +135,12 @@ export class RouterBuilder<
 
   public use<TAdds extends object>(
     fn: (
-      ctx: MiddlewareContext<TFrameworkContext, TExtension>,
+      ctx: MiddlewareContext<
+        TFrameworkContext,
+        TExtension,
+        AnyPactRoute,
+        PactRoutesInfo<TPact>
+      >,
     ) => TAdds | Promise<TAdds>,
   ): RouterBuilder<
     TPact,
@@ -108,12 +150,24 @@ export class RouterBuilder<
   >;
 
   public use(
-    fn: (ctx: MiddlewareContext<TFrameworkContext, TExtension>) => void,
+    fn: (
+      ctx: MiddlewareContext<
+        TFrameworkContext,
+        TExtension,
+        AnyPactRoute,
+        PactRoutesInfo<TPact>
+      >,
+    ) => void,
   ): RouterBuilder<TPact, TExtension, TFrameworkContext, TNativeMiddleware>;
 
   public use<TAdds extends object | never>(
     fn: (
-      ctx: MiddlewareContext<TFrameworkContext, TExtension>,
+      ctx: MiddlewareContext<
+        TFrameworkContext,
+        TExtension,
+        AnyPactRoute,
+        PactRoutesInfo<TPact>
+      >,
     ) => TAdds | Promise<TAdds> | void | Promise<void>,
   ): RouterBuilder<
     TPact,
@@ -121,7 +175,10 @@ export class RouterBuilder<
     TFrameworkContext,
     TNativeMiddleware
   > {
-    this._middlewares.push({ type: "internal", fn });
+    this._middlewares.push({
+      type: "internal",
+      fn,
+    } as InternalMiddlewareHandler<TFrameworkContext, TExtension>);
 
     return this as RouterBuilder<
       TPact,
@@ -148,7 +205,8 @@ export class RouterBuilder<
           TPact[K],
           TExtension,
           TFrameworkContext,
-          TNativeMiddleware
+          TNativeMiddleware,
+          K & string
         >,
         // biome-ignore lint/suspicious/noExplicitAny: unknown how the route will extend the `extension`
       ) => FinalizedRoute<TFrameworkContext, TNativeMiddleware, any>;
