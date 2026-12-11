@@ -5,9 +5,9 @@ import {
   toHonoRouter,
 } from "@routepact/hono";
 import express from "express";
-import supertest from "supertest";
 import { beforeEach, describe, expect, it } from "vitest";
 import { z } from "zod";
+import { request } from "../support/http.js";
 
 const TransferPacts = definePact({
   transfer: {
@@ -71,11 +71,11 @@ function honoApp() {
 const payload = JSON.stringify({ to: "someone", amount: 100 });
 
 async function postBoth(contentType?: string) {
-  const request = supertest(expressApp()).post("/transfer");
+  const expressReq = request(expressApp()).post("/transfer");
   if (contentType) {
-    request.set("Content-Type", contentType);
+    expressReq.set("Content-Type", contentType);
   }
-  const expressRes = await request.send(payload);
+  const expressRes = await expressReq.send(payload);
 
   const honoRes = await honoApp().request("/transfer", {
     method: "POST",
@@ -133,7 +133,7 @@ describe("request media type - scope", () => {
         route.handler(() => ({ status: 200, body: { ok: true } })),
     };
 
-    const expressRes = await supertest(
+    const expressRes = await request(
       express().use(
         toExpressRouter(createRouter(ReadPacts).routes(handlers as never)),
       ),

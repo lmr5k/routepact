@@ -5,9 +5,9 @@ import {
   toExpressRouter,
 } from "@routepact/express";
 import express from "express";
-import supertest from "supertest";
 import { describe, expect, it } from "vitest";
 import z from "zod/v4";
+import { request } from "../support/http.js";
 
 // ---------------------------------------------------------------------------
 // Shared pact groups
@@ -220,9 +220,7 @@ describe("toExpressRouter - HTTP requests", () => {
         route.handler(() => ({ status: 200, body: { name: "user" } })),
     });
 
-    const res = await supertest(makeApp(toExpressRouter(built))).get(
-      "/users/1",
-    );
+    const res = await request(makeApp(toExpressRouter(built))).get("/users/1");
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ name: "user" });
   });
@@ -234,9 +232,9 @@ describe("toExpressRouter - HTTP requests", () => {
       stream: (route) => route.handler(() => {}),
     });
 
-    const res = await supertest(
-      makeApp(toExpressRouter(built, sseOptions)),
-    ).get("/runs/1");
+    const res = await request(makeApp(toExpressRouter(built, sseOptions))).get(
+      "/runs/1",
+    );
     expect(res.body).toEqual({ startedAt: AT.toISOString() });
   });
 
@@ -246,9 +244,7 @@ describe("toExpressRouter - HTTP requests", () => {
         route.handler(() => ({ status: 404, body: { error: "not found" } })),
     });
 
-    const res = await supertest(makeApp(toExpressRouter(built))).get(
-      "/users/1",
-    );
+    const res = await request(makeApp(toExpressRouter(built))).get("/users/1");
     expect(res.status).toBe(404);
     expect(res.body).toEqual({ error: "not found" });
   });
@@ -259,7 +255,7 @@ describe("toExpressRouter - HTTP requests", () => {
         route.handler(() => ({ status: 200, body: { name: "user" } })),
     });
 
-    const res = await supertest(makeApp(toExpressRouter(built))).get(
+    const res = await request(makeApp(toExpressRouter(built))).get(
       "/unknown/path",
     );
     expect(res.status).toBe(404);
@@ -271,7 +267,7 @@ describe("toExpressRouter - HTTP requests", () => {
         route.handler(() => ({ status: 204, body: undefined })),
     });
 
-    const res = await supertest(makeApp(toExpressRouter(built), true))
+    const res = await request(makeApp(toExpressRouter(built), true))
       .post("/users")
       .send({ name: 123 });
 
@@ -287,9 +283,7 @@ describe("toExpressRouter - HTTP requests", () => {
         })),
     });
 
-    const res = await supertest(makeApp(toExpressRouter(built))).get(
-      "/users/42",
-    );
+    const res = await request(makeApp(toExpressRouter(built))).get("/users/42");
     expect(res.status).toBe(200);
     expect(res.body.name).toBe("42");
   });
@@ -303,7 +297,7 @@ describe("toExpressRouter - HTTP requests", () => {
         })),
     });
 
-    const res = await supertest(makeApp(toExpressRouter(built))).get(
+    const res = await request(makeApp(toExpressRouter(built))).get(
       "/users/search?q=alice",
     );
     expect(res.status).toBe(200);
@@ -311,7 +305,7 @@ describe("toExpressRouter - HTTP requests", () => {
   });
 
   it("makes repeated query keys available as an array", async () => {
-    const res = await supertest(
+    const res = await request(
       makeApp(toExpressRouter(buildFilterRouter())),
     ).get("/users/filter?tags=a&tags=b&q=alice");
     expect(res.status).toBe(200);
@@ -319,7 +313,7 @@ describe("toExpressRouter - HTTP requests", () => {
   });
 
   it("keeps a single value as an array when the pact declares one", async () => {
-    const res = await supertest(
+    const res = await request(
       makeApp(toExpressRouter(buildFilterRouter())),
     ).get("/users/filter?tags=a&q=alice");
     expect(res.status).toBe(200);
@@ -327,7 +321,7 @@ describe("toExpressRouter - HTTP requests", () => {
   });
 
   it("returns 400 when a query param fails schema validation", async () => {
-    const res = await supertest(
+    const res = await request(
       makeApp(toExpressRouter(buildFilterRouter()), true),
     ).get("/users/filter?tags=a");
     expect(res.status).toBe(400);
@@ -339,7 +333,7 @@ describe("toExpressRouter - HTTP requests", () => {
         route.handler(() => ({ status: 204, body: undefined })),
     });
 
-    const res = await supertest(makeApp(toExpressRouter(built)))
+    const res = await request(makeApp(toExpressRouter(built)))
       .post("/users")
       .send({ name: "test" });
 
@@ -352,9 +346,7 @@ describe("toExpressRouter - HTTP requests", () => {
       getById: (route) => route.handler(() => undefined as any),
     });
 
-    const res = await supertest(makeApp(toExpressRouter(built))).get(
-      "/users/1",
-    );
+    const res = await request(makeApp(toExpressRouter(built))).get("/users/1");
     expect(res.status).toBe(204);
   });
 
@@ -369,9 +361,7 @@ describe("toExpressRouter - HTTP requests", () => {
           })),
     });
 
-    const res = await supertest(makeApp(toExpressRouter(built))).get(
-      "/users/99",
-    );
+    const res = await request(makeApp(toExpressRouter(built))).get("/users/99");
     expect(res.status).toBe(200);
     expect(res.body.name).toBe("99");
   });
@@ -387,7 +377,7 @@ describe("toExpressRouter - HTTP requests", () => {
           })),
     });
 
-    const res = await supertest(makeApp(toExpressRouter(built)))
+    const res = await request(makeApp(toExpressRouter(built)))
       .post("/users")
       .send({ name: "alice" });
 
@@ -405,7 +395,7 @@ describe("toExpressRouter - HTTP requests", () => {
           })),
     });
 
-    const res = await supertest(makeApp(toExpressRouter(built))).get(
+    const res = await request(makeApp(toExpressRouter(built))).get(
       "/users/search?q=bob",
     );
     expect(res.status).toBe(200);
@@ -423,9 +413,7 @@ describe("toExpressRouter - HTTP requests", () => {
           })),
     });
 
-    const res = await supertest(makeApp(toExpressRouter(built))).get(
-      "/users/1",
-    );
+    const res = await request(makeApp(toExpressRouter(built))).get("/users/1");
     expect(res.status).toBe(200);
     expect(res.body.name).toBe("u42");
   });
@@ -449,7 +437,7 @@ describe("toExpressRouter - HTTP requests", () => {
             }),
       });
 
-    await supertest(makeApp(toExpressRouter(built))).get("/users/1");
+    await request(makeApp(toExpressRouter(built))).get("/users/1");
     expect(calls).toEqual(["router", "route", "handler"]);
   });
 
@@ -464,9 +452,7 @@ describe("toExpressRouter - HTTP requests", () => {
           })),
       });
 
-    const res = await supertest(makeApp(toExpressRouter(built))).get(
-      "/users/1",
-    );
+    const res = await request(makeApp(toExpressRouter(built))).get("/users/1");
     expect(res.status).toBe(200);
     expect(res.body.name).toBe("admin");
   });
@@ -484,9 +470,7 @@ describe("toExpressRouter - HTTP requests", () => {
             })),
       });
 
-    const res = await supertest(makeApp(toExpressRouter(built))).get(
-      "/users/1",
-    );
+    const res = await request(makeApp(toExpressRouter(built))).get("/users/1");
     expect(res.status).toBe(200);
     expect(res.body.name).toBe("admin:u99");
   });
@@ -506,9 +490,7 @@ describe("toExpressRouter - HTTP requests", () => {
             })),
       });
 
-    const res = await supertest(makeApp(toExpressRouter(built))).get(
-      "/users/1",
-    );
+    const res = await request(makeApp(toExpressRouter(built))).get("/users/1");
     expect(res.status).toBe(200);
     expect(res.body.name).toBe("admin-checked");
   });
@@ -531,7 +513,7 @@ describe("toExpressRouter - HTTP requests", () => {
           }),
       });
 
-    await supertest(makeApp(toExpressRouter(built))).get("/users/1");
+    await request(makeApp(toExpressRouter(built))).get("/users/1");
     expect(calls).toEqual(["router-1", "router-2", "handler"]);
   });
 });
@@ -552,9 +534,7 @@ describe("toExpressRouter - defineMiddleware", () => {
         })),
     });
 
-    const res = await supertest(makeApp(toExpressRouter(built))).get(
-      "/users/1",
-    );
+    const res = await request(makeApp(toExpressRouter(built))).get("/users/1");
     expect(res.status).toBe(200);
     expect(res.body.name).toBe("u1");
   });
@@ -572,7 +552,7 @@ describe("toExpressRouter - defineMiddleware", () => {
           route.handler(() => ({ status: 200, body: { name: "user" } })),
       });
 
-    await supertest(makeApp(toExpressRouter(built))).get("/users/1");
+    await request(makeApp(toExpressRouter(built))).get("/users/1");
     expect(calls).toEqual(["middleware"]);
   });
 
@@ -589,9 +569,7 @@ describe("toExpressRouter - defineMiddleware", () => {
           })),
       });
 
-    const res = await supertest(makeApp(toExpressRouter(built))).get(
-      "/users/1",
-    );
+    const res = await request(makeApp(toExpressRouter(built))).get("/users/1");
     expect(res.status).toBe(200);
     expect(res.body.name).toBe("admin");
   });
@@ -609,9 +587,7 @@ describe("toExpressRouter - defineMiddleware", () => {
         route.use(withRole).handler(() => ({ status: 204, body: undefined })),
     });
 
-    const res = await supertest(makeApp(toExpressRouter(built))).get(
-      "/users/1",
-    );
+    const res = await request(makeApp(toExpressRouter(built))).get("/users/1");
     expect(res.status).toBe(200);
     expect(res.body.name).toBe("admin");
   });
@@ -629,7 +605,7 @@ describe("toExpressRouter - defineMiddleware", () => {
         })),
     });
 
-    const res = await supertest(makeApp(toExpressRouter(built)))
+    const res = await request(makeApp(toExpressRouter(built)))
       .get("/users/1")
       .set("x-custom", "hello");
     expect(res.status).toBe(200);
@@ -660,9 +636,7 @@ describe("toExpressRouter - defineMiddleware with requirements", () => {
           })),
     });
 
-    const res = await supertest(makeApp(toExpressRouter(built))).get(
-      "/users/1",
-    );
+    const res = await request(makeApp(toExpressRouter(built))).get("/users/1");
     expect(res.status).toBe(200);
     expect(res.body.name).toBe("u1");
   });
@@ -682,7 +656,7 @@ describe("toExpressRouter - defineMiddleware with requirements", () => {
         }),
     });
 
-    const res = await supertest(makeApp(toExpressRouter(built)))
+    const res = await request(makeApp(toExpressRouter(built)))
       .post("/users")
       .send({ name: "rick" });
     expect(res.status).toBe(204);
@@ -703,7 +677,7 @@ describe("toExpressRouter - defineMiddleware with requirements", () => {
         })),
     });
 
-    const res = await supertest(makeApp(toExpressRouter(built))).get(
+    const res = await request(makeApp(toExpressRouter(built))).get(
       "/users/search?q=rick",
     );
     expect(res.status).toBe(200);
@@ -724,9 +698,7 @@ describe("toExpressRouter - defineMiddleware with requirements", () => {
         })),
     });
 
-    const res = await supertest(makeApp(toExpressRouter(built))).get(
-      "/users/99",
-    );
+    const res = await request(makeApp(toExpressRouter(built))).get("/users/99");
     expect(res.status).toBe(200);
     expect(res.body.name).toBe("99");
   });
@@ -750,14 +722,14 @@ describe("toExpressRouter - defineMiddleware with requirements", () => {
           .handler(() => ({ status: 200, body: { name: "ok" } })),
     });
 
-    const ok = await supertest(makeApp(toExpressRouter(built), true)).get(
+    const ok = await request(makeApp(toExpressRouter(built), true)).get(
       "/users/u42",
     );
     expect(ok.status).toBe(200);
 
-    const forbidden = await supertest(
-      makeApp(toExpressRouter(built), true),
-    ).get("/users/other");
+    const forbidden = await request(makeApp(toExpressRouter(built), true)).get(
+      "/users/other",
+    );
     expect(forbidden.status).toBe(403);
   });
 });
@@ -783,7 +755,7 @@ describe("toExpressRouter - useNative", () => {
           }),
     });
 
-    await supertest(makeApp(toExpressRouter(built))).get("/users/1");
+    await request(makeApp(toExpressRouter(built))).get("/users/1");
     expect(calls).toEqual(["native", "handler"]);
   });
 
@@ -803,7 +775,7 @@ describe("toExpressRouter - useNative", () => {
           }),
       });
 
-    await supertest(makeApp(toExpressRouter(built))).get("/users/1");
+    await request(makeApp(toExpressRouter(built))).get("/users/1");
     expect(calls).toEqual(["native-router", "handler"]);
   });
 
@@ -828,7 +800,7 @@ describe("toExpressRouter - useNative", () => {
             }),
       });
 
-    await supertest(makeApp(toExpressRouter(built))).get("/users/1");
+    await request(makeApp(toExpressRouter(built))).get("/users/1");
     expect(calls).toEqual(["native-router", "native-route", "handler"]);
   });
 
@@ -854,7 +826,7 @@ describe("toExpressRouter - useNative", () => {
           }),
     });
 
-    await supertest(makeApp(toExpressRouter(built))).get("/users/1");
+    await request(makeApp(toExpressRouter(built))).get("/users/1");
     expect(calls).toEqual(["internal-1", "native", "internal-2", "handler"]);
   });
 
@@ -878,7 +850,7 @@ describe("toExpressRouter - useNative", () => {
             }),
       });
 
-    await supertest(makeApp(toExpressRouter(built))).get("/users/1");
+    await request(makeApp(toExpressRouter(built))).get("/users/1");
     expect(calls).toEqual(["native-router", "internal-route", "handler"]);
   });
 
@@ -896,9 +868,7 @@ describe("toExpressRouter - useNative", () => {
           })),
     });
 
-    const res = await supertest(makeApp(toExpressRouter(built))).get(
-      "/users/1",
-    );
+    const res = await request(makeApp(toExpressRouter(built))).get("/users/1");
     expect(res.status).toBe(200);
     expect(res.body.name).toBe("injected-value");
   });
@@ -945,7 +915,7 @@ describe("toExpressRouter - response validation", () => {
         })),
     });
 
-    const res = await supertest(makeApp(toExpressRouter(built), true)).get(
+    const res = await request(makeApp(toExpressRouter(built), true)).get(
       "/users/1",
     );
     expect(res.status).toBe(500);
@@ -958,7 +928,7 @@ describe("toExpressRouter - response validation", () => {
         route.handler(() => ({ statusCode: 200, data: "oops" }) as never),
     });
 
-    const res = await supertest(makeApp(toExpressRouter(built), true)).get(
+    const res = await request(makeApp(toExpressRouter(built), true)).get(
       "/users/1",
     );
     expect(res.status).toBe(500);
@@ -970,7 +940,7 @@ describe("toExpressRouter - response validation", () => {
         route.handler(() => ({ status: 204, body: { leak: true } }) as never),
     });
 
-    const res = await supertest(makeApp(toExpressRouter(built)))
+    const res = await request(makeApp(toExpressRouter(built)))
       .post("/users")
       .send({ name: "test" });
 
@@ -985,7 +955,7 @@ describe("toExpressRouter - response validation", () => {
         route.handler(() => ({ status: 200, body: { name: 123 } as any })),
     });
 
-    const res = await supertest(makeApp(toExpressRouter(built), true)).get(
+    const res = await request(makeApp(toExpressRouter(built), true)).get(
       "/users/1",
     );
     expect(res.status).toBe(500);
@@ -997,9 +967,7 @@ describe("toExpressRouter - response validation", () => {
         route.handler(() => ({ status: 200, body: { name: "alice" } })),
     });
 
-    const res = await supertest(makeApp(toExpressRouter(built))).get(
-      "/users/1",
-    );
+    const res = await request(makeApp(toExpressRouter(built))).get("/users/1");
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ name: "alice" });
   });
@@ -1011,7 +979,7 @@ describe("toExpressRouter - response validation", () => {
         route.handler(() => ({ status: 200, body: { name: 123 } as any })),
     });
 
-    const res = await supertest(makeApp(toExpressRouter(built), true)).get(
+    const res = await request(makeApp(toExpressRouter(built), true)).get(
       "/users/1",
     );
     expect(res.status).toBe(500);
@@ -1029,9 +997,7 @@ describe("toExpressRouter - multi-status responses", () => {
         route.handler(() => ({ status: 200, body: { name: "alice" } })),
     });
 
-    const res = await supertest(makeApp(toExpressRouter(built))).get(
-      "/users/1",
-    );
+    const res = await request(makeApp(toExpressRouter(built))).get("/users/1");
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ name: "alice" });
   });
@@ -1042,9 +1008,7 @@ describe("toExpressRouter - multi-status responses", () => {
         route.handler(() => ({ status: 404, body: { error: "missing" } })),
     });
 
-    const res = await supertest(makeApp(toExpressRouter(built))).get(
-      "/users/1",
-    );
+    const res = await request(makeApp(toExpressRouter(built))).get("/users/1");
     expect(res.status).toBe(404);
     expect(res.body).toEqual({ error: "missing" });
   });
@@ -1057,7 +1021,7 @@ describe("toExpressRouter - multi-status responses", () => {
         route.handler(() => ({ status: 200, body: { error: "x" } as any })),
     });
 
-    const res = await supertest(makeApp(toExpressRouter(built), true)).get(
+    const res = await request(makeApp(toExpressRouter(built), true)).get(
       "/users/1",
     );
     expect(res.status).toBe(500);
@@ -1076,7 +1040,7 @@ describe("toExpressRouter - multi-status responses", () => {
       remove: (route) => route.handler(() => ({ status: 204 })),
     });
 
-    const res = await supertest(makeApp(toExpressRouter(built))).delete(
+    const res = await request(makeApp(toExpressRouter(built))).delete(
       "/users/1",
     );
     expect(res.status).toBe(204);
@@ -1097,9 +1061,9 @@ describe("toExpressRouter - SSE", () => {
         }),
     });
 
-    const res = await supertest(
-      makeApp(toExpressRouter(built, sseOptions)),
-    ).get("/stream/1");
+    const res = await request(makeApp(toExpressRouter(built, sseOptions))).get(
+      "/stream/1",
+    );
     expect(res.status).toBe(200);
     expect(res.headers["content-type"]).toContain("text/event-stream");
   });
@@ -1114,9 +1078,9 @@ describe("toExpressRouter - SSE", () => {
         }),
     });
 
-    const res = await supertest(
-      makeApp(toExpressRouter(built, sseOptions)),
-    ).get("/runs/1/events");
+    const res = await request(makeApp(toExpressRouter(built, sseOptions))).get(
+      "/runs/1/events",
+    );
     expect(res.text).toContain(`data: {"at":"${AT.toISOString()}"}`);
   });
 
@@ -1128,9 +1092,9 @@ describe("toExpressRouter - SSE", () => {
         }),
     });
 
-    const res = await supertest(
-      makeApp(toExpressRouter(built, sseOptions)),
-    ).get("/stream/1");
+    const res = await request(makeApp(toExpressRouter(built, sseOptions))).get(
+      "/stream/1",
+    );
     expect(res.text).toContain('data: {"type":"message","text":"hello"}');
   });
 
@@ -1142,9 +1106,9 @@ describe("toExpressRouter - SSE", () => {
         }),
     });
 
-    const res = await supertest(
-      makeApp(toExpressRouter(built, sseOptions)),
-    ).get("/stream/42");
+    const res = await request(makeApp(toExpressRouter(built, sseOptions))).get(
+      "/stream/42",
+    );
     expect(res.text).toContain('data: {"type":"message","text":"42"}');
   });
 
@@ -1156,7 +1120,7 @@ describe("toExpressRouter - SSE", () => {
         }),
     });
 
-    const res = await supertest(makeApp(toExpressRouter(built, sseOptions)))
+    const res = await request(makeApp(toExpressRouter(built, sseOptions)))
       .post("/ask")
       .send({ prompt: "why" });
 
@@ -1172,7 +1136,7 @@ describe("toExpressRouter - SSE", () => {
         }),
     });
 
-    const res = await supertest(makeApp(toExpressRouter(built, sseOptions)))
+    const res = await request(makeApp(toExpressRouter(built, sseOptions)))
       .post("/ask")
       .send({ prompt: 42 });
 
@@ -1189,9 +1153,9 @@ describe("toExpressRouter - SSE", () => {
         }),
     });
 
-    const res = await supertest(
-      makeApp(toExpressRouter(built, sseOptions)),
-    ).get("/stream/1");
+    const res = await request(makeApp(toExpressRouter(built, sseOptions))).get(
+      "/stream/1",
+    );
     expect(res.text).toContain('data: {"type":"message","text":"hello"}');
     expect(res.text).toContain('data: {"type":"ping","timestamp":1234}');
   });
@@ -1206,9 +1170,9 @@ describe("toExpressRouter - SSE", () => {
         }),
     });
 
-    const res = await supertest(
-      makeApp(toExpressRouter(built, sseOptions)),
-    ).get("/stream/1");
+    const res = await request(makeApp(toExpressRouter(built, sseOptions))).get(
+      "/stream/1",
+    );
     const firstIdx = res.text.indexOf('"text":"first"');
     const pingIdx = res.text.indexOf('"type":"ping"');
     const lastIdx = res.text.indexOf('"text":"last"');
@@ -1226,9 +1190,9 @@ describe("toExpressRouter - SSE", () => {
           }),
       });
 
-    const res = await supertest(
-      makeApp(toExpressRouter(built, sseOptions)),
-    ).get("/stream/1");
+    const res = await request(makeApp(toExpressRouter(built, sseOptions))).get(
+      "/stream/1",
+    );
     expect(res.text).toContain('data: {"type":"message","text":"welcome"}');
   });
 });
@@ -1248,9 +1212,9 @@ describe("toExpressRouter - undeclared request data", () => {
         }),
     });
 
-    const res = await supertest(
-      makeApp(toExpressRouter(built, sseOptions)),
-    ).get("/users/1?sneaky=value");
+    const res = await request(makeApp(toExpressRouter(built, sseOptions))).get(
+      "/users/1?sneaky=value",
+    );
     expect(res.status).toBe(200);
     expect(seen).toEqual({});
   });
@@ -1265,7 +1229,7 @@ describe("toExpressRouter - undeclared request data", () => {
         }),
     });
 
-    await supertest(makeApp(toExpressRouter(built, sseOptions))).get(
+    await request(makeApp(toExpressRouter(built, sseOptions))).get(
       "/users/1?sneaky=value",
     );
     expect(raw).toEqual({ sneaky: "value" });
@@ -1281,7 +1245,7 @@ describe("toExpressRouter - undeclared request data", () => {
         }),
     });
 
-    const res = await supertest(makeApp(toExpressRouter(built, sseOptions)))
+    const res = await request(makeApp(toExpressRouter(built, sseOptions)))
       .get("/users/1")
       .send({ sneaky: "value" });
     expect(res.status).toBe(200);
@@ -1298,7 +1262,7 @@ describe("toExpressRouter - undeclared request data", () => {
         }),
     });
 
-    await supertest(makeApp(toExpressRouter(built, sseOptions))).get(
+    await request(makeApp(toExpressRouter(built, sseOptions))).get(
       "/users/search?q=rick&sneaky=value",
     );
     expect(seen).toEqual({ q: "rick" });

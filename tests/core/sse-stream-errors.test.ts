@@ -8,6 +8,7 @@ import {
 import express from "express";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
+import { listenOnLoopback } from "../support/http.js";
 
 const StreamPacts = definePact({
   events: {
@@ -61,7 +62,7 @@ async function streamExpress(failure: Failure, reported: unknown[]) {
     },
   );
 
-  const server = createServer(app).listen(0);
+  const server = await listenOnLoopback(createServer(app));
   const { port } = server.address() as { port: number };
   try {
     const res = await fetch(`http://127.0.0.1:${port}/sse`, {
@@ -201,7 +202,7 @@ describe("sse stream errors", () => {
       },
     );
 
-    const server = createServer(app).listen(0);
+    const server = await listenOnLoopback(createServer(app));
     const { port } = server.address() as { port: number };
     try {
       const res = await fetch(`http://127.0.0.1:${port}/sse`, {
