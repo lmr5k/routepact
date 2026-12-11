@@ -5,9 +5,9 @@ import {
   toHonoRouter,
 } from "@routepact/hono";
 import express from "express";
-import supertest from "supertest";
 import { beforeEach, describe, expect, it } from "vitest";
 import { z } from "zod";
+import { request } from "../support/http.js";
 
 const Pacts = definePact({
   create: {
@@ -98,7 +98,7 @@ async function post(body: unknown, routerGuardRejects = false) {
   const apps = build(routerGuardRejects);
 
   calls = [];
-  const expressRes = await supertest(apps.express())
+  const expressRes = await request(apps.express())
     .post("/users")
     .send(body as object);
   const expressCalls = [...calls];
@@ -148,7 +148,7 @@ describe("middleware order", () => {
     const apps = build();
 
     calls = [];
-    const expressRes = await supertest(apps.express())
+    const expressRes = await request(apps.express())
       .post("/users")
       .set("Content-Type", "text/plain")
       .send(JSON.stringify({ name: "rick" }));

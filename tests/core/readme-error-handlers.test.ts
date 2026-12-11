@@ -13,9 +13,9 @@ import {
 } from "@routepact/hono";
 import express from "express";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
-import supertest from "supertest";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
+import { listenOnLoopback, request } from "../support/http.js";
 
 const Pacts = definePact({
   create: {
@@ -103,7 +103,7 @@ const json = { "Content-Type": "application/json" };
 
 describe("README error handlers", () => {
   it("returns 400 for an invalid request body", async () => {
-    const expressRes = await supertest(expressApp())
+    const expressRes = await request(expressApp())
       .post("/users")
       .send({ name: 123 });
     const honoRes = await honoApp().request("/users", {
@@ -119,7 +119,7 @@ describe("README error handlers", () => {
   });
 
   it("returns 415 for a body that is not JSON", async () => {
-    const expressRes = await supertest(expressApp())
+    const expressRes = await request(expressApp())
       .post("/users")
       .set("Content-Type", "text/plain")
       .send(JSON.stringify({ name: "a" }));
@@ -135,7 +135,7 @@ describe("README error handlers", () => {
   });
 
   it("returns 500 when the response fails its schema", async () => {
-    const expressRes = await supertest(expressApp()).get("/broken");
+    const expressRes = await request(expressApp()).get("/broken");
     const honoRes = await honoApp().request("/broken");
 
     expect(expressRes.status).toBe(500);
@@ -144,7 +144,7 @@ describe("README error handlers", () => {
   });
 
   it("does not leak schema issues to the caller", async () => {
-    const expressRes = await supertest(expressApp())
+    const expressRes = await request(expressApp())
       .post("/users")
       .send({ name: 123 });
 
@@ -188,7 +188,7 @@ describe("README error handlers", () => {
     // Express destroys the socket either way once a response has started, so
     // the request aborts. What differs is whether the handler itself blew up.
     for (const guard of [false, true]) {
-      const server = createServer(appWith(guard)).listen(0);
+      const server = await listenOnLoopback(createServer(appWith(guard)));
       const { port } = server.address() as { port: number };
       try {
         const res = await fetch(`http://127.0.0.1:${port}/late`, {
