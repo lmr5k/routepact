@@ -76,8 +76,8 @@ route.handler(({ params }) =>
   exists(params.id)
     ? { status: 200, body: { id: params.id, title: "Hello" } }
     : { status: 404, body: { error: "not found" } },
-)
-route.handler(() => ({ status: 204 })) // 204 declared as null — no body
+);
+route.handler(() => ({ status: 204 })); // 204 declared as null — no body
 ```
 
 ### Server-Sent Events (SSE)
@@ -125,27 +125,29 @@ app.listen(3000);
 ```ts
 route.handler(async ({ sendEvent, req }) => {
   let closed = false;
-  req.on("close", () => { closed = true; });
+  req.on("close", () => {
+    closed = true;
+  });
 
   while (!closed) {
     await sendEvent({ type: "ping", timestamp: Date.now() });
-    await new Promise(r => setTimeout(r, 30_000));
+    await new Promise((r) => setTimeout(r, 30_000));
   }
-})
+});
 ```
 
 ### Handler context
 
-| Property     | Type                         | Description                                                                        |
-| ------------ | ---------------------------- | ---------------------------------------------------------------------------------- |
-| `params`     | inferred from path string    | Path parameters as matched by the router, percent-decoded (e.g. `{ id: string }` for `/posts/:id`). `{}` if no params. |
-| `query`      | inferred from `query` schema | Validated query parameters. `{}` if the pact has no `query` schema — undeclared params are not passed through. |
-| `body`       | inferred from `request` schema | Parsed and validated request body. `undefined` if the pact has no `request` schema. |
-| `extensions` | merged middleware returns    | Typed object with all additions returned by upstream middleware. `{}` if none.     |
-| `route`      | `{ key, path, method, description, meta }` | The route this request matched. See [The matched route](#the-matched-route-ctxroute). |
-| `req`        | `RoutePactRequest`           | Raw Express request — use for headers, cookies, IP, etc.                           |
-| `res`        | `Response`                   | Express response object.                                                           |
-| `next`       | `NextFunction`               | Express next function — use to forward errors to your error handler.               |
+| Property     | Type                                       | Description                                                                                                            |
+| ------------ | ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
+| `params`     | inferred from path string                  | Path parameters as matched by the router, percent-decoded (e.g. `{ id: string }` for `/posts/:id`). `{}` if no params. |
+| `query`      | inferred from `query` schema               | Validated query parameters. `{}` if the pact has no `query` schema — undeclared params are not passed through.         |
+| `body`       | inferred from `request` schema             | Parsed and validated request body. `undefined` if the pact has no `request` schema.                                    |
+| `extensions` | merged middleware returns                  | Typed object with all additions returned by upstream middleware. `{}` if none.                                         |
+| `route`      | `{ key, path, method, description, meta }` | The route this request matched. See [The matched route](#the-matched-route-ctxroute).                                  |
+| `req`        | `RoutePactRequest`                         | Raw Express request — use for headers, cookies, IP, etc.                                                               |
+| `res`        | `Response`                                 | Express response object.                                                                                               |
+| `next`       | `NextFunction`                             | Express next function — use to forward errors to your error handler.                                                   |
 
 ## Middleware
 
@@ -198,20 +200,20 @@ route
   .handler(({ extensions }) => ({
     status: 200,
     body: { id: extensions.capturedId, title: "Hello" },
-  }))
+  }));
 ```
 
 ### The matched route (`ctx.route`)
 
 Middleware and handlers receive the route the request matched as `ctx.route`:
 
-| Property      | Description                                                            |
-| ------------- | ---------------------------------------------------------------------- |
-| `key`         | The route's key in the pact, e.g. `"getById"`                          |
+| Property      | Description                                                                        |
+| ------------- | ---------------------------------------------------------------------------------- |
+| `key`         | The route's key in the pact, e.g. `"getById"`                                      |
 | `path`        | The pact path, e.g. `"/posts/:id"`, without the prefix the router is mounted under |
-| `method`      | The pact method, lowercase                                             |
-| `description` | The route's `description`, or `undefined`                              |
-| `meta`        | The route's `meta`, typed from the pact                                |
+| `method`      | The pact method, lowercase                                                         |
+| `description` | The route's `description`, or `undefined`                                          |
+| `meta`        | The route's `meta`, typed from the pact                                            |
 
 In route-level middleware and handlers, `route.meta` has the type of that route's `meta`. In router-level middleware, `route` is a union over the pact's routes; narrow on `route.key` to get one route's types.
 
@@ -260,13 +262,13 @@ route.use(withAuth).handler(({ extensions }) => {
 Declare required inputs and added extensions with type parameters:
 
 ```ts
-defineMiddleware<TAdds, TRequirements>(fn)
+defineMiddleware<TAdds, TRequirements>(fn);
 ```
 
-| Parameter | Default | Description |
-| --- | --- | --- |
-| `TAdds` | `void` | Object added to `extensions`, or `void` for guards that add nothing |
-| `TRequirements` | `{}` | Config object with optional `extensions` (shape `extensions` must have), `params` (path params that must be present), `query` (shape the query must have), `body` (shape the request body must have), and/or `meta` (shape the route's `meta` must have) |
+| Parameter       | Default | Description                                                                                                                                                                                                                                              |
+| --------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `TAdds`         | `void`  | Object added to `extensions`, or `void` for guards that add nothing                                                                                                                                                                                      |
+| `TRequirements` | `{}`    | Config object with optional `extensions` (shape `extensions` must have), `params` (path params that must be present), `query` (shape the query must have), `body` (shape the request body must have), and/or `meta` (shape the route's `meta` must have) |
 
 **Guard that requires a prior extension and a specific path param:**
 
@@ -295,9 +297,10 @@ createRouter(SpacePacts).routes({
 
 ```ts
 // Adds extensions.role, but requires extensions.userId to already be present
-const withRole = defineMiddleware<{ role: string }, { extensions: { userId: string } }>(
-  ({ extensions }) => ({ role: getRole(extensions.userId) })
-);
+const withRole = defineMiddleware<
+  { role: string },
+  { extensions: { userId: string } }
+>(({ extensions }) => ({ role: getRole(extensions.userId) }));
 ```
 
 **Middleware that reads the request body:**
@@ -305,13 +308,13 @@ const withRole = defineMiddleware<{ role: string }, { extensions: { userId: stri
 ```ts
 // Reads body.orgId — only usable on routes whose request schema includes orgId
 const withOrg = defineMiddleware<{ org: Org }, { body: { orgId: string } }>(
-  ({ body }) => ({ org: getOrg(body.orgId) })
+  ({ body }) => ({ org: getOrg(body.orgId) }),
 );
 
 createRouter(OrgPacts).routes({
   create: (route) =>
     route
-      .use(withOrg)   // TypeScript enforces: request schema includes orgId ✓
+      .use(withOrg) // TypeScript enforces: request schema includes orgId ✓
       .handler(({ extensions }) => ({
         status: 201,
         body: { id: extensions.org.id },
@@ -387,12 +390,18 @@ const requireReadAccess: RequestHandler = (req, res, next) => {
 Use `ExpressHandlerContext` to type controller methods outside the router builder:
 
 ```ts
-import { createRouter, toExpressRouter, ExpressHandlerContext } from "@routepact/express";
+import {
+  createRouter,
+  toExpressRouter,
+  ExpressHandlerContext,
+} from "@routepact/express";
 
 type AuthExtensions = { userId: string };
 
 class PostController {
-  getById(ctx: ExpressHandlerContext<typeof PostPacts["getById"], AuthExtensions>) {
+  getById(
+    ctx: ExpressHandlerContext<(typeof PostPacts)["getById"], AuthExtensions>,
+  ) {
     return { status: 200, body: { id: ctx.params.id, title: "Hello" } };
   }
 }
@@ -400,7 +409,11 @@ class PostController {
 const controller = new PostController();
 
 const built = createRouter(PostPacts)
-  .use(({ req }): AuthExtensions => ({ userId: req.headers["x-user-id"] as string }))
+  .use(
+    ({ req }): AuthExtensions => ({
+      userId: req.headers["x-user-id"] as string,
+    }),
+  )
   .routes({
     getById: (route) => route.handler(controller.getById.bind(controller)),
     // ...
@@ -445,7 +458,11 @@ app.use(
 Register an error handler in your Express app to format validation errors:
 
 ```ts
-import { RequestValidationError, ResponseValidationError, ValidationError } from "@routepact/express";
+import {
+  RequestValidationError,
+  ResponseValidationError,
+  ValidationError,
+} from "@routepact/express";
 
 app.use((error, req, res, next) => {
   // Express requires this: once a response has started, an error handler cannot

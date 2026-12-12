@@ -6,7 +6,7 @@ Releases are driven by pushing a `vX.Y.Z` git tag; GitHub Actions does the rest.
 
 ## One-time setup
 
-For each of the four packages on npmjs.com → *Settings → Trusted Publisher → GitHub Actions*:
+For each of the four packages on npmjs.com → _Settings → Trusted Publisher → GitHub Actions_:
 
 - Organization or user: `lmr5k`
 - Repository: `routepact`
@@ -42,5 +42,5 @@ GitHub Actions sees the tag, runs the test suite, builds all workspaces, and pub
 - The publish job re-checks that the tag version matches every package's `package.json` version before publishing anything; mismatch fails the job immediately.
 - `prepublishOnly` in each package rebuilds `dist/` if someone publishes by hand — `dist/` can't go stale.
 - The publish loop is idempotent: it skips any package already published at the target version. If a publish run fails partway, just re-run the failed jobs of the workflow run — already-published packages are skipped, missing ones get published.
-- To redo a release under a *new* version, delete the tag (`git tag -d v<version>` + `git push --delete origin v<version>`), fix, and cut a new one.
+- To redo a release under a _new_ version, delete the tag (`git tag -d v<version>` + `git push --delete origin v<version>`), fix, and cut a new one.
 - Trusted publishing requires npm CLI ≥ 11.5; the publish job updates npm to the latest version before publishing.

@@ -58,7 +58,9 @@ const updated = await client.request(PostPacts.update, {
 });
 
 // DELETE /posts/:id — response: { 204: null }
-const removed = await client.request(PostPacts.delete, { params: { id: "abc" } });
+const removed = await client.request(PostPacts.delete, {
+  params: { id: "abc" },
+});
 // removed: { status: 204; body: undefined }
 ```
 
@@ -93,7 +95,7 @@ import { createClient } from "@routepact/client";
 
 export const client = createClient("https://api.example.com", {
   fetchInit: {
-    credentials: "include",             // send cookies on every request
+    credentials: "include", // send cookies on every request
     signal: AbortSignal.timeout(30_000), // 30 s timeout
   },
 });
@@ -188,10 +190,15 @@ The client throws for:
 - **`UnexpectedStatusError`** — the status is absent from both the pact and [`defaultResponses`](#defaultresponses). It carries `.status` and the parsed `.body` (or `{}` for invalid JSON).
 
 ```ts
-import { ClientValidationError, UnexpectedStatusError } from "@routepact/client";
+import {
+  ClientValidationError,
+  UnexpectedStatusError,
+} from "@routepact/client";
 
 try {
-  const res = await client.request(PostPacts.getById, { params: { id: "abc" } });
+  const res = await client.request(PostPacts.getById, {
+    params: { id: "abc" },
+  });
   // ... narrow on res.status ...
 } catch (error) {
   if (error instanceof ClientValidationError) {
@@ -245,10 +252,8 @@ close();
 When the pact has no required params or query, pass `undefined` as the options argument:
 
 ```ts
-const close = client.stream(
-  NotificationPacts.stream,
-  undefined,
-  (event) => console.log(event),
+const close = client.stream(NotificationPacts.stream, undefined, (event) =>
+  console.log(event),
 );
 ```
 
@@ -260,7 +265,7 @@ SSE routes support `get` and `post`. Use `post` when the subscription needs a pa
 
 ```ts
 const close = client.stream(
-  AssistantPacts.ask,               // { path: "/ask", method: "post", sse: true, request, events }
+  AssistantPacts.ask, // { path: "/ask", method: "post", sse: true, request, events }
   { payload: { prompt: "why is the sky blue?" } },
   (event) => console.log(event),
 );
@@ -272,14 +277,14 @@ The client validates the payload against the pact's `request` schema before send
 
 `onError` receives stream failures:
 
-| what happened | what `onError` receives |
-| --- | --- |
-| the server answered non-2xx before the stream began | `StreamStatusError` with `.status` and the body validated against [`defaultResponses`](#defaultresponses) — an expired session arrives as a typed `401` |
-| that status is declared by neither the pact nor `defaultResponses` | `UnexpectedStatusError`, as in `request` |
-| the response was 2xx but not `text/event-stream` | `StreamContentTypeError` with `.contentType` — usually a proxy or a login page in front of the endpoint |
-| the payload or an event failed its schema | `ClientValidationError` |
-| an event was not valid JSON | the `SyntaxError` from parsing it |
-| the connection was cut mid-stream | the transport's error — a truncated chunked response never reaches its terminating chunk, so the reader rejects rather than reporting a clean end |
+| what happened                                                      | what `onError` receives                                                                                                                                 |
+| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| the server answered non-2xx before the stream began                | `StreamStatusError` with `.status` and the body validated against [`defaultResponses`](#defaultresponses) — an expired session arrives as a typed `401` |
+| that status is declared by neither the pact nor `defaultResponses` | `UnexpectedStatusError`, as in `request`                                                                                                                |
+| the response was 2xx but not `text/event-stream`                   | `StreamContentTypeError` with `.contentType` — usually a proxy or a login page in front of the endpoint                                                 |
+| the payload or an event failed its schema                          | `ClientValidationError`                                                                                                                                 |
+| an event was not valid JSON                                        | the `SyntaxError` from parsing it                                                                                                                       |
+| the connection was cut mid-stream                                  | the transport's error — a truncated chunked response never reaches its terminating chunk, so the reader rejects rather than reporting a clean end       |
 
 A malformed event reports an error but leaves the stream open. Other failures end the stream. Calling `close()` does not call `onError`.
 
@@ -329,7 +334,14 @@ interface RequestConfig<TDefaultResponse extends ResponseSchemaMap> {
   defaultResponses?: TDefaultResponse;
   /** Stand-in for the global fetch, used by both request and stream — e.g. `fetch` from `expo/fetch`. */
   fetchImpl?: (request: Request) => Promise<Response>;
-  beforeRequest?: Array<(request: Request) => Request | void | Promise<Request | void>>;
-  afterResponse?: Array<(request: Request, response: Response) => Response | void | Promise<Response | void>>;
+  beforeRequest?: Array<
+    (request: Request) => Request | void | Promise<Request | void>
+  >;
+  afterResponse?: Array<
+    (
+      request: Request,
+      response: Response,
+    ) => Response | void | Promise<Response | void>
+  >;
 }
 ```
