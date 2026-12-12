@@ -70,19 +70,16 @@ describe("path parameters that are not addressable segments", () => {
 describe("a value that merely looks like a dot segment is safe", () => {
   // `encodeURIComponent` escapes the `%`, so these travel as their literal
   // characters in one distinct segment rather than collapsing.
-  it.each([
-    "%2e%2e",
-    "%2E%2E",
-    ".%2e",
-    "%2e",
-    "...",
-  ])("transmits %o as a literal segment", (id) => {
-    const path = buildEndpointUrl(Pacts.profile, { params: { id } });
-    const { pathname } = new URL(`https://api.test${path}`);
+  it.each(["%2e%2e", "%2E%2E", ".%2e", "%2e", "..."])(
+    "transmits %o as a literal segment",
+    (id) => {
+      const path = buildEndpointUrl(Pacts.profile, { params: { id } });
+      const { pathname } = new URL(`https://api.test${path}`);
 
-    expect(pathname).toBe(`/users/${encodeURIComponent(id)}/profile`);
-    expect(decodeURIComponent(pathname.split("/")[2])).toBe(id);
-  });
+      expect(pathname).toBe(`/users/${encodeURIComponent(id)}/profile`);
+      expect(decodeURIComponent(pathname.split("/")[2])).toBe(id);
+    },
+  );
 });
 
 describe("the URLs the rejected values would have produced", () => {
@@ -90,16 +87,21 @@ describe("the URLs the rejected values would have produced", () => {
     ["..", "/profile"],
     [".", "/users/profile"],
     ["", "/users//profile"],
-  ])("%o would have resolved to %s instead of /users/:id/profile", (id, resolved) => {
-    // Rejecting is the only option: the WHATWG parser reads `%2e` as `.`, so
-    // escaping `..` into `%2e%2e` would collapse just the same. There is
-    // nothing to encode these into.
-    const wouldBe = new URL(
-      `https://api.test/users/${encodeURIComponent(id)}/profile`,
-    );
-    expect(wouldBe.pathname).toBe(resolved);
-    expect(() => buildEndpointUrl(Pacts.profile, { params: { id } })).toThrow();
-  });
+  ])(
+    "%o would have resolved to %s instead of /users/:id/profile",
+    (id, resolved) => {
+      // Rejecting is the only option: the WHATWG parser reads `%2e` as `.`, so
+      // escaping `..` into `%2e%2e` would collapse just the same. There is
+      // nothing to encode these into.
+      const wouldBe = new URL(
+        `https://api.test/users/${encodeURIComponent(id)}/profile`,
+      );
+      expect(wouldBe.pathname).toBe(resolved);
+      expect(() =>
+        buildEndpointUrl(Pacts.profile, { params: { id } }),
+      ).toThrow();
+    },
+  );
 
   it("confirms escaping would not have helped", () => {
     // The reason the fix is a rejection rather than an encoding.

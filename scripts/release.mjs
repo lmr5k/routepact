@@ -8,7 +8,8 @@ const [bump = "patch"] = process.argv.slice(2);
 const run = (cmd) => execSync(cmd, { stdio: "inherit" });
 const capture = (cmd) => execSync(cmd).toString().trim();
 const manifestPath = (pkg) => `packages/${pkg}/package.json`;
-const readManifest = (pkg) => JSON.parse(readFileSync(manifestPath(pkg), "utf8"));
+const readManifest = (pkg) =>
+  JSON.parse(readFileSync(manifestPath(pkg), "utf8"));
 const writeManifest = (pkg, data) =>
   writeFileSync(manifestPath(pkg), `${JSON.stringify(data, null, 2)}\n`);
 

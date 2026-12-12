@@ -1,5 +1,5 @@
 {
-  "$schema": "https://biomejs.dev/schemas/2.4.7/schema.json",
+  "$schema": "https://biomejs.dev/schemas/2.6.10/schema.json",
   "root": true,
   "vcs": {
     "enabled": true,
@@ -7,7 +7,7 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": ["**", "!**/dist", "!**/*.generated.*"]
+    "includes": ["**", "!**/dist", "!**/*.generated.*", "!**/package.json"]
   },
   "formatter": {
     "enabled": true,
@@ -24,7 +24,11 @@
   "linter": {
     "enabled": true,
     "rules": {
-      "recommended": true
+      "preset": "recommended",
+      "nursery": {
+        "noFloatingPromises": "error",
+        "useExhaustiveSwitchCases": "error"
+      }
     }
   },
   "javascript": {
@@ -64,7 +68,11 @@
             "noUnreachableSuper": "off"
           },
           "style": {
-            "useConst": "error"
+            "useConst": "error",
+            "useBlockStatements": {
+              "level": "error",
+              "fix": "unsafe"
+            }
           },
           "suspicious": {
             "noClassAssign": "off",

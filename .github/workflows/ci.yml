@@ -4,7 +4,7 @@ on:
   pull_request:
   workflow_dispatch:
   push:
-    tags: ["v*"]
+    tags: [ "v*" ]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -23,6 +23,7 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci --no-audit --no-fund
+      - run: npm run lint
       - run: npm test
 
   publish:

@@ -56,7 +56,10 @@ export const PostPacts = definePact({
   update: {
     method: "patch",
     path: "/posts/:id",
-    request: z.object({ title: z.string().optional(), body: z.string().optional() }),
+    request: z.object({
+      title: z.string().optional(),
+      body: z.string().optional(),
+    }),
     response: { 200: post },
   },
   delete: {
@@ -114,12 +117,12 @@ See the adapter READMEs for reading `ctx.route` in middleware.
 
 ## Validation schemas
 
-| Field      | Required for                    | Description                                                                                  |
-| ---------- | ------------------------------- | ------------------------------------------------------------------------------------------- |
-| `response` | Every non-SSE route             | Map of HTTP status code → object schema (or `null` for a bodyless status)                    |
-| `events`   | Every SSE route                 | Object schema for the SSE event shape — replaces `response` on `sse: true` routes           |
-| `request`  | Only for `post`, `patch`, `put` | Object schema for the request body on the server                                            |
-| `query`    | Optional                        | Object schema for query parameters — typed on both server and client                        |
+| Field      | Required for                    | Description                                                                       |
+| ---------- | ------------------------------- | --------------------------------------------------------------------------------- |
+| `response` | Every non-SSE route             | Map of HTTP status code → object schema (or `null` for a bodyless status)         |
+| `events`   | Every SSE route                 | Object schema for the SSE event shape — replaces `response` on `sse: true` routes |
+| `request`  | Only for `post`, `patch`, `put` | Object schema for the request body on the server                                  |
+| `query`    | Optional                        | Object schema for query parameters — typed on both server and client              |
 
 TypeScript rejects missing or conflicting `response` and `events` fields. Schemas must describe objects, such as `z.object(...)`.
 

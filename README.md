@@ -4,12 +4,12 @@ Define routes once and share their types and validation between Express or Hono 
 
 ## Packages
 
-| Package                                    | Description                                                                |
-| ------------------------------------------ | -------------------------------------------------------------------------- |
-| [`@routepact/core`](./packages/core)       | Shared types, pact definitions, and utilities                              |
-| [`@routepact/express`](./packages/express) | Express adapter — router builder, validation, native middleware support    |
-| [`@routepact/hono`](./packages/hono)       | Hono adapter — router builder, validation, native middleware support       |
-| [`@routepact/client`](./packages/client)   | fetch-based HTTP client — validates responses against your pact's schemas  |
+| Package                                    | Description                                                               |
+| ------------------------------------------ | ------------------------------------------------------------------------- |
+| [`@routepact/core`](./packages/core)       | Shared types, pact definitions, and utilities                             |
+| [`@routepact/express`](./packages/express) | Express adapter — router builder, validation, native middleware support   |
+| [`@routepact/hono`](./packages/hono)       | Hono adapter — router builder, validation, native middleware support      |
+| [`@routepact/client`](./packages/client)   | fetch-based HTTP client — validates responses against your pact's schemas |
 
 ## How it works
 
@@ -104,7 +104,11 @@ import { z } from "zod";
 
 const client = createClient("https://api.example.com", {
   fetchInit: { credentials: "include" },
-  afterResponse: [(_req, res) => { if (res.status === 401) logout(); }],
+  afterResponse: [
+    (_req, res) => {
+      if (res.status === 401) logout();
+    },
+  ],
   defaultResponses: { 500: z.object({ error: z.string() }) },
 });
 

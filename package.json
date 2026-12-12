@@ -1,8 +1,12 @@
 {
   "name": "routepact",
   "private": true,
-  "workspaces": ["packages/*", "tests"],
+  "workspaces": [
+    "packages/*",
+    "tests"
+  ],
   "scripts": {
+    "lint": "biome check --error-on-warnings .",
     "test": "npm run build && npm -w tests run build && npm -w tests run test",
     "build": "npm -w @routepact/core -w @routepact/express -w @routepact/hono -w @routepact/client run build",
     "build:core": "npm -w @routepact/core run build",
@@ -12,7 +16,7 @@
     "release": "node scripts/release.mjs"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.4.7",
+    "@biomejs/biome": "2.6.10",
     "@types/supertest": "7.2.0",
     "supertest": "7.2.2",
     "typescript": "5.8.3",

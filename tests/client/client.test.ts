@@ -294,7 +294,9 @@ describe("createRequest — afterResponse hooks", () => {
     const client = createClient("https://api.test", {
       afterResponse: [
         (_req, res) => {
-          if (res.status === 401) onUnauthorized();
+          if (res.status === 401) {
+            onUnauthorized();
+          }
         },
       ],
     });

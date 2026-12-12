@@ -203,7 +203,7 @@ describe("toExpressRouter - config validation", () => {
       _middlewares: [],
       _handlers: {}, // "getById" is absent
     };
-    expect(() => toExpressRouter(built as any)).toThrow(
+    expect(() => toExpressRouter(built as never)).toThrow(
       "API Router Setup Failed",
     );
   });
@@ -371,7 +371,7 @@ describe("toExpressRouter - HTTP requests", () => {
       create: (route) =>
         route
           .use(({ body }) => ({ capturedName: body.name }))
-          .handler(({ extensions }) => ({
+          .handler(() => ({
             status: 201,
             body: undefined,
           })),

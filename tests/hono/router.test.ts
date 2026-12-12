@@ -1,5 +1,6 @@
 import { definePact } from "@routepact/core";
 import { createRouter, defineMiddleware, toHonoRouter } from "@routepact/hono";
+import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { describe, expect, it } from "vitest";
 import z from "zod/v4";
 
@@ -971,7 +972,7 @@ describe("toHonoRouter - response validation", () => {
     const app = toHonoRouter(built);
     app.onError((err, c) => {
       const status = (err as Error & { status?: number }).status ?? 500;
-      return c.json({ error: err.message }, status as any);
+      return c.json({ error: err.message }, status as ContentfulStatusCode);
     });
 
     const res = await app.request("/users/1");
@@ -999,7 +1000,7 @@ describe("toHonoRouter - response validation", () => {
     const app = toHonoRouter(built);
     app.onError((err, c) => {
       const status = (err as Error & { status?: number }).status ?? 500;
-      return c.json({ error: err.message }, status as any);
+      return c.json({ error: err.message }, status as ContentfulStatusCode);
     });
 
     const res = await app.request("/users/1");
