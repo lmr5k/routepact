@@ -8,7 +8,6 @@ import type {
   HandlerContext,
   InternalMiddlewareHandler,
   MiddlewareContext,
-  NativeMiddlewareHandler,
   PactRouteInfo,
   PactRoutesInfo,
   RouteHandlerResult,
@@ -78,10 +77,14 @@ export class RouteBuilder<
     TNativeMiddleware,
     TKey
   > {
-    this._middlewares.push({
-      type: "internal",
-      fn,
-    } as InternalMiddlewareHandler<TFrameworkContext, TExtension, TRoute>);
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: the stored handler drops the key of its route
+    const middleware = { type: "internal", fn } as InternalMiddlewareHandler<
+      TFrameworkContext,
+      TExtension,
+      TRoute
+    >;
+    this._middlewares.push(middleware);
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: same builder, its type gains what the middleware adds
     return this as RouteBuilder<
       TRoute,
       Merge<TExtension, TAdds>,
@@ -100,10 +103,7 @@ export class RouteBuilder<
     TNativeMiddleware,
     TKey
   > {
-    this._middlewares.push({
-      type: "native",
-      fn,
-    } as NativeMiddlewareHandler<TNativeMiddleware>);
+    this._middlewares.push({ type: "native", fn });
     return this;
   }
 
@@ -175,11 +175,14 @@ export class RouterBuilder<
     TFrameworkContext,
     TNativeMiddleware
   > {
-    this._middlewares.push({
-      type: "internal",
-      fn,
-    } as InternalMiddlewareHandler<TFrameworkContext, TExtension>);
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: the stored handler drops the pact it was typed for
+    const middleware = { type: "internal", fn } as InternalMiddlewareHandler<
+      TFrameworkContext,
+      TExtension
+    >;
+    this._middlewares.push(middleware);
 
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: same builder, its type gains what the middleware adds
     return this as RouterBuilder<
       TPact,
       Merge<TExtension, TAdds>,
@@ -191,10 +194,7 @@ export class RouterBuilder<
   useNative(
     fn: TNativeMiddleware,
   ): RouterBuilder<TPact, TExtension, TFrameworkContext, TNativeMiddleware> {
-    this._middlewares.push({
-      type: "native",
-      fn,
-    } as NativeMiddlewareHandler<TNativeMiddleware>);
+    this._middlewares.push({ type: "native", fn });
     return this;
   }
 
@@ -223,6 +223,6 @@ export class RouterBuilder<
       pact: this._pact,
       middlewares: this._middlewares,
       handlers: finalizedHandlers,
-    } as BuiltRouter<TFrameworkContext, TNativeMiddleware, TExtension>;
+    };
   }
 }

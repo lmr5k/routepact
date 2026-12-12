@@ -1,15 +1,17 @@
-import type { AnyPactRoute, ExpectedParams, RouteOptions } from "./types.js";
+import type { AnyPactRoute, RouteOptions } from "./types.js";
 
 export function buildEndpointUrl<TRoute extends AnyPactRoute>(
   pact: TRoute,
   options?: RouteOptions<TRoute>,
 ): string {
+  const params: Record<string, string> | undefined = options?.params;
+
   const replacedEndpoint = pact.path.replace(/:(\w+)/g, (_match, key) => {
-    if (!options?.params || !(key in options.params)) {
+    if (!params || !(key in params)) {
       throw new Error(`Missing required path parameter: ${key}`);
     }
 
-    const value = options.params[key as keyof ExpectedParams<TRoute["path"]>];
+    const value = params[key];
     const encoded = encodeURIComponent(value);
 
     if (encoded === "" || encoded === "." || encoded === "..") {

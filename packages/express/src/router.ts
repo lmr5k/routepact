@@ -46,9 +46,9 @@ function registerHttpMethod(
 export function getRoute<TMeta = unknown>(
   req: express.Request,
 ): RouteInfo<TMeta> | undefined {
-  return (req as RoutePactRequest)._routepact?.route as
-    | RouteInfo<TMeta>
-    | undefined;
+  const { _routepact }: RoutePactRequest = req;
+  // biome-ignore lint/nursery/noUnsafeTypeAssertion: the caller vouches for TMeta
+  return _routepact?.route as RouteInfo<TMeta> | undefined;
 }
 
 function scalarParams(req: RoutePactRequest): Record<string, string> {
@@ -92,7 +92,7 @@ export function toExpressRouter(
         ) => {
           try {
             const { query, body } = await resolveInput(route, {
-              query: req.query as Record<string, unknown>,
+              query: req.query,
               contentType: req.headers["content-type"],
               readBody: () => req.body,
             });
@@ -127,8 +127,7 @@ export function toExpressRouter(
                   req,
                   res,
                   next,
-                  // biome-ignore lint/suspicious/noExplicitAny: route type is erased in FinalizedRoute
-                } as any);
+                });
 
                 if (result != null) {
                   req._routepact = {
@@ -178,8 +177,7 @@ export function toExpressRouter(
                   req,
                   res,
                   next,
-                  // biome-ignore lint/suspicious/noExplicitAny: framework ctx cast
-                } as any);
+                });
 
                 res.end();
               } catch (error) {
@@ -214,8 +212,7 @@ export function toExpressRouter(
                   req,
                   res,
                   next,
-                  // biome-ignore lint/suspicious/noExplicitAny: framework ctx cast
-                } as any);
+                });
 
                 const outcome = await resolveResponse(route, handlerResult);
 

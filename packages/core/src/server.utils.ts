@@ -11,9 +11,7 @@ export async function validateRequest(
 ): Promise<StandardSchemaV1.InferOutput<StandardSchemaObject>> {
   const result = await schema["~standard"].validate(value);
   if (result.issues) {
-    throw new RequestValidationError(
-      result.issues as readonly StandardSchemaV1.Issue[],
-    );
+    throw new RequestValidationError(result.issues);
   }
   return result.value;
 }
@@ -27,7 +25,7 @@ export async function validateQuery(
     return result.value;
   }
 
-  const issues = result.issues as readonly StandardSchemaV1.Issue[];
+  const issues = result.issues;
 
   const rejectedKeys = new Set(
     issues.flatMap((issue) => {
@@ -79,9 +77,7 @@ export async function validateResponse(
 ): Promise<StandardSchemaV1.InferOutput<StandardSchemaObject>> {
   const result = await schema["~standard"].validate(value);
   if (result.issues) {
-    throw new ResponseValidationError(
-      result.issues as readonly StandardSchemaV1.Issue[],
-    );
+    throw new ResponseValidationError(result.issues);
   }
   return result.value;
 }
