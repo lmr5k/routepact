@@ -88,7 +88,7 @@ async function parseResponse<TDefaultResponse extends ResponseSchemaMap>(
     );
   }
 
-  const data = (await response.json()) as unknown;
+  const data: unknown = await response.json();
   const validationResult = await schema["~standard"].validate(data);
   if (validationResult.issues) {
     throw new ClientValidationError("response", validationResult.issues);
@@ -176,6 +176,7 @@ export function createClient<
         config,
       );
 
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: the schema of the status has validated the body
       return (await parseResponse(pact, response, config)) as RouteClientResult<
         TPact,
         TDefaultResponse
@@ -196,7 +197,7 @@ export function createClient<
             onError?: (error: unknown) => void,
           ]
     ): (() => void) => {
-      const routeOptions = options as RouteOptions<TPact> | undefined;
+      const routeOptions: RouteOptions<TPact> | undefined = options;
       const endpoint = `${baseUrl}${buildEndpointUrl(pact, routeOptions)}`;
       const controller = new AbortController();
 
@@ -213,6 +214,7 @@ export function createClient<
         if (result.issues) {
           onError?.(new ClientValidationError("response", result.issues));
         } else {
+          // biome-ignore lint/nursery/noUnsafeTypeAssertion: the schema of the pact has validated the event
           onEvent(result.value as RouteEvent<TPact>);
         }
       };

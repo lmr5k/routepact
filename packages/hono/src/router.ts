@@ -121,19 +121,17 @@ export function toHonoRouter(
             return middleware.fn;
           } else {
             return async (c, next) => {
-              const extensions =
-                (c.get(ROUTEPACT_EXTENSIONS) as Record<string, unknown>) ?? {};
+              const extensions: Record<string, unknown> =
+                c.get(ROUTEPACT_EXTENSIONS) ?? {};
 
               const result = await middleware.fn({
                 extensions,
                 params: c.req.param(),
-                query:
-                  (c.get(ROUTEPACT_QUERY) as Record<string, unknown>) ?? {},
+                query: c.get(ROUTEPACT_QUERY) ?? {},
                 body: c.get(ROUTEPACT_BODY),
                 route: info,
                 c,
-                // biome-ignore lint/suspicious/noExplicitAny: route type is erased in FinalizedRoute
-              } as any);
+              });
 
               if (result != null) {
                 c.set(ROUTEPACT_EXTENSIONS, { ...extensions, ...result });
@@ -172,8 +170,7 @@ export function toHonoRouter(
                     route: info,
                     sendEvent,
                     c,
-                    // biome-ignore lint/suspicious/noExplicitAny: framework ctx cast
-                  } as any);
+                  });
                 },
                 async (error, stream) => {
                   options?.onStreamError?.(error);
@@ -198,8 +195,7 @@ export function toHonoRouter(
                 extensions: c.get(ROUTEPACT_EXTENSIONS) ?? {},
                 route: info,
                 c,
-                // biome-ignore lint/suspicious/noExplicitAny: framework ctx cast
-              } as any);
+              });
 
               const outcome = await resolveResponse(route, handlerResult);
 
@@ -207,9 +203,11 @@ export function toHonoRouter(
                 case "json":
                   return c.json(
                     outcome.body,
+                    // biome-ignore lint/nursery/noUnsafeTypeAssertion: Hono lists its statuses as literals, a pact may declare any
                     outcome.status as ContentfulStatusCode,
                   );
                 case "empty":
+                  // biome-ignore lint/nursery/noUnsafeTypeAssertion: Hono lists its statuses as literals, a pact may declare any
                   return c.body(null, outcome.status as StatusCode);
                 default:
                   return exhaustiveGuard(outcome);

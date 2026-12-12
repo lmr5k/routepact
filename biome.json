@@ -27,6 +27,7 @@
       "preset": "recommended",
       "nursery": {
         "noFloatingPromises": "error",
+        "noUnsafeTypeAssertion": "error",
         "useExhaustiveSwitchCases": "error"
       }
     }
@@ -86,6 +87,16 @@
             "noVar": "error",
             "noWith": "off",
             "useGetterReturn": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": ["tests/**"],
+      "linter": {
+        "rules": {
+          "nursery": {
+            "noUnsafeTypeAssertion": "off"
           }
         }
       }

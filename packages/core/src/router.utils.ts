@@ -4,14 +4,14 @@ import {
   validateRequest,
   validateResponse,
 } from "./server.utils.js";
-import type { StandardSchemaV1 } from "./standard-schema.js";
 import {
-  type AnyMiddlewareHandler,
   type AnyPactRoute,
   BODY_METHODS,
   type BuiltRouter,
   HTTP_METHODS,
   type HttpMethod,
+  type MiddlewareRequirementsContext,
+  type NativeMiddlewareHandler,
   type RouteInfo,
   SSE_METHODS,
 } from "./types.js";
@@ -30,8 +30,13 @@ export function isStandardSchema(value: unknown): boolean {
   if (typeof value !== "object" || value === null || !("~standard" in value)) {
     return false;
   }
-  const spec = (value as StandardSchemaV1)["~standard"];
-  return typeof spec?.validate === "function";
+  const spec = value["~standard"];
+  return (
+    typeof spec === "object" &&
+    spec !== null &&
+    "validate" in spec &&
+    typeof spec.validate === "function"
+  );
 }
 
 function collectRouteIssues(key: string, route: AnyPactRoute): string[] {
@@ -141,14 +146,25 @@ function collectRouteIssues(key: string, route: AnyPactRoute): string[] {
 
 // --- Route preparation ----------------------------------------------------
 
+/** A middleware whose context no longer knows the route and extensions it was typed for. */
+type PreparedMiddleware<TFrameworkContext extends object, TNativeMiddleware> =
+  | {
+      type: "internal";
+      fn: (
+        ctx: MiddlewareRequirementsContext<
+          TFrameworkContext,
+          Record<string, unknown>,
+          Record<string, string>,
+          Record<string, unknown>
+        >,
+      ) => object | Promise<object> | void | Promise<void>;
+    }
+  | NativeMiddlewareHandler<TNativeMiddleware>;
+
 type PreparedMiddlewares<
   TFrameworkContext extends object,
   TNativeMiddleware,
-> = AnyMiddlewareHandler<
-  TFrameworkContext,
-  TNativeMiddleware,
-  Record<string, unknown>
->[];
+> = PreparedMiddleware<TFrameworkContext, TNativeMiddleware>[];
 
 export interface PreparedRoute<
   TFrameworkContext extends object,
@@ -208,6 +224,7 @@ export function prepareRoutes<
       continue;
     }
 
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: an unknown method is already an issue, which throws below
     const method = String(route.method).toLowerCase() as HttpMethod;
     const routeKey = `${route.path}:${method}`;
 
@@ -231,10 +248,12 @@ export function prepareRoutes<
         description: route.description,
         meta: route.meta,
       }),
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: route type is erased once finalized
       routerMiddlewares: built.middlewares as PreparedMiddlewares<
         TFrameworkContext,
         TNativeMiddleware
       >,
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: route type is erased once finalized
       routeMiddlewares: rawHandler._middlewares as PreparedMiddlewares<
         TFrameworkContext,
         TNativeMiddleware
@@ -321,7 +340,7 @@ function isHandlerResult(
     typeof value === "object" &&
     value !== null &&
     "status" in value &&
-    Number.isInteger((value as { status: unknown }).status)
+    Number.isInteger(value.status)
   );
 }
 
