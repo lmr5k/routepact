@@ -10,6 +10,7 @@
     "@routepact/core": "*",
     "@routepact/express": "*",
     "@routepact/hono": "*",
-    "@routepact/client": "*"
+    "@routepact/client": "*",
+    "hono": "*"
   }
 }
