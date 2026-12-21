@@ -37,12 +37,13 @@ export function getRoute<TMeta = unknown>(
 }
 
 function collapseSingleValues(req: HonoRequest): Record<string, unknown> {
-  return Object.fromEntries(
-    Object.entries(req.queries()).map(([key, values]) => [
-      key,
-      values.length === 1 ? values[0] : values,
-    ]),
-  );
+  const query: Record<string, unknown> = {};
+  for (const [key, values] of Object.entries(req.queries())) {
+    if (values !== undefined) {
+      query[key] = values.length === 1 ? values[0] : values;
+    }
+  }
+  return query;
 }
 
 function registerHttpMethod(
