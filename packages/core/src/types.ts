@@ -226,6 +226,8 @@ export type HandlerContext<
     sendEvent: [TRoute] extends [{ sse: true }]
       ? (data: RouteHandlerEvent<TRoute>) => void | Promise<void>
       : never;
+    /** Aborts when the stream has ended, e.g. because the client is gone. */
+    signal: [TRoute] extends [{ sse: true }] ? AbortSignal : never;
   } & TFrameworkCtx
 >;
 

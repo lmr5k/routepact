@@ -169,7 +169,7 @@ export const NotificationPacts = definePact({
 });
 ```
 
-SSE handlers return `void`. See the adapter READMEs for handler and connection examples.
+SSE handlers return `void`. `signal` aborts when the stream has ended, so that a long-lived handler can stop. See the adapter READMEs for handler and connection examples.
 
 SSE routes support `get` and `post`. Use `post` with a `request` schema when the subscription needs a body. A `get` stream can also be consumed with browser `EventSource`.
 

@@ -110,18 +110,18 @@ export default toHonoRouter(built, {
 - `sendEvent` validates and writes a `data: ...\n\n` frame.
 - SSE routes support `get` or `post`; `post` can validate a request body.
 - `Content-Type: text/event-stream` is set automatically
-- The connection closes when the `void` handler returns. Keep it running for a long-lived stream. Use `c.req.raw.signal` to detect client disconnect:
+- The connection closes when the `void` handler returns. Keep it running for a long-lived stream. Use `signal` to detect that the stream has ended, e.g. because the client disconnected:
 
 ```ts
-route.handler(async ({ sendEvent, c }) => {
-  const signal = c.req.raw.signal;
-
+route.handler(async ({ sendEvent, signal }) => {
   while (!signal.aborted) {
     await sendEvent({ type: "ping", timestamp: Date.now() });
     await new Promise((r) => setTimeout(r, 30_000));
   }
 });
 ```
+
+- A `HEAD` request to an SSE route is answered with the headers alone. Middleware runs, the handler does not.
 
 ### Handler context
 
@@ -131,6 +131,8 @@ route.handler(async ({ sendEvent, c }) => {
 | `query`      | inferred from `query` schema               | Validated query parameters. `{}` if the pact has no `query` schema — undeclared params are not passed through.         |
 | `body`       | inferred from `request` schema             | Parsed and validated request body. `undefined` if the pact has no `request` schema.                                    |
 | `extensions` | merged middleware returns                  | Typed object with all additions returned by upstream middleware. `{}` if none.                                         |
+| `sendEvent`  | `(event) => void \| Promise<void>`         | SSE routes only. Validates and sends an event.                                                                         |
+| `signal`     | `AbortSignal`                              | SSE routes only. Aborts when the stream has ended, e.g. because the client disconnected.                               |
 | `route`      | `{ key, path, method, description, meta }` | The route this request matched. See [The matched route](#the-matched-route-ctxroute).                                  |
 | `c`          | `Context`                                  | Hono `Context` — use for headers, cookies, raw request/response, etc.                                                  |
 

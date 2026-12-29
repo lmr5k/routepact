@@ -375,6 +375,7 @@ describe("handler context - sendEvent", () => {
           expectTypeOf(ctx.sendEvent).parameter(0).toEqualTypeOf<{
             message: string;
           }>();
+          expectTypeOf(ctx.signal).toEqualTypeOf<AbortSignal>();
         }),
     });
   });
@@ -384,6 +385,7 @@ describe("handler context - sendEvent", () => {
       get: (route) =>
         route.handler((ctx) => {
           expectTypeOf(ctx.sendEvent).toBeNever();
+          expectTypeOf(ctx.signal).toBeNever();
           return { status: 200, body: { id: "1", name: "Alice" } };
         }),
     });
