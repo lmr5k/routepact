@@ -38,7 +38,7 @@
     "hono": "^4.0.0 || ^5.0.0"
   },
   "devDependencies": {
-    "hono": "5.0.4"
+    "hono": "5.0.6"
   },
   "keywords": [
     "routes",

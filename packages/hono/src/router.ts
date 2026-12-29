@@ -154,10 +154,28 @@ export function toHonoRouter(
             every(...beforeValidation),
             validationMiddleware,
             every(...afterValidation),
-            async (c) =>
-              streamSSE(
+            async (c) => {
+              // Hono runs the GET route for these, but the stream has no reader.
+              if (c.req.method === "HEAD") {
+                return c.body(null, 200, {
+                  "Content-Type": "text/event-stream",
+                  "Cache-Control": "no-cache",
+                });
+              }
+
+              return streamSSE(
                 c,
                 async (stream) => {
+                  const ended = new AbortController();
+                  const end = () => ended.abort();
+                  stream.onAbort(end);
+                  c.req.raw.signal.addEventListener("abort", end, {
+                    once: true,
+                  });
+                  if (c.req.raw.signal.aborted) {
+                    end();
+                  }
+
                   const sendEvent = async (data: unknown) => {
                     const value = await validateResponse(route.events, data);
                     await stream.writeSSE({ data: JSON.stringify(value) });
@@ -170,6 +188,7 @@ export function toHonoRouter(
                     extensions: c.get(ROUTEPACT_EXTENSIONS) ?? {},
                     route: info,
                     sendEvent,
+                    signal: ended.signal,
                     c,
                   });
                 },
@@ -177,7 +196,8 @@ export function toHonoRouter(
                   options?.onStreamError?.(error);
                   await stream.abort();
                 },
-              ),
+              );
+            },
           );
         } else {
           registerHttpMethod(

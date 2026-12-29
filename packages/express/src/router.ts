@@ -160,7 +160,17 @@ export function toExpressRouter(
                 res.setHeader("Content-Type", "text/event-stream");
                 res.setHeader("Cache-Control", "no-cache");
                 res.setHeader("Connection", "keep-alive");
+
+                // Express runs the GET route for these, but the stream has no reader.
+                if (req.method === "HEAD") {
+                  res.end();
+                  return;
+                }
+
                 res.flushHeaders();
+
+                const ended = new AbortController();
+                res.on("close", () => ended.abort());
 
                 const sendEvent = async (data: unknown) => {
                   const value = await validateResponse(route.events, data);
@@ -174,6 +184,7 @@ export function toExpressRouter(
                   extensions: req._routepact?.extensions ?? {},
                   route: info,
                   sendEvent,
+                  signal: ended.signal,
                   req,
                   res,
                   next,
